@@ -1,0 +1,9 @@
+{
+  "public_reference": {
+    "assembly_image": "https://github.com/allenai/molmoact2/blob/6070080a20321b4f498ab30f28e1d09ac465edb7/assets/m.png",
+    "project_license": "Apache-2.0",
+    "license_url": "https://github.com/allenai/molmoact2/blob/6070080a20321b4f498ab30f28e1d09ac465edb7/LICENSE",
+    "assets": ["platform.json"]
+  },
+  "processing": "The 2060 rail, feet, telescoping pole and ball head, shifted into the ABC arm-midpoint frame (mounts at z=0.02 there; ABC arm bodies are 9.5 mm above the CAD base). The pole height and camera aim are nominal for this kit."
+}

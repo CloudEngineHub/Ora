@@ -1,0 +1,4 @@
+dataset_name: "Forensic_Detection"
+tag: "blink_flex_groups"
+task: "blink_flex_forensic_detection"
+include: _blink_flex_template.yaml

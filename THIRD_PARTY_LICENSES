@@ -1,0 +1,86 @@
+# Third-party licenses
+
+Paths below are relative to the Ora repository.
+
+## abc-rigor
+
+Ora bundles the complete pinned repository under `ora/external/abc-rigor/`, including its Apache 2.0 license
+and third-party license notices. [abc-rigor upstream](https://github.com/Tonghe-Zhang/abc-rigor)
+
+## I2RT Robotics — MIT
+
+The YAM station models, camera mounts and linear gripper include work by
+I2RT Robotics. The station files come from revision
+`e46d04786a23bb0c32131000e5ad4c2ddc1bdad0` and the linear gripper files
+from `570ef66681ff12bd8298aba34084307cfecc9f05`. Each directory contains its
+MIT license and a `provenance.json` with file-level source and modification
+details. [I2RT upstream](https://github.com/i2rt-robotics/i2rt)
+
+- `ora/sim/abc/models/stations/i2rt/` includes the station calibration and
+  D405 mounting brackets. Copyright (c) I2RT Robotics.
+- `ora/sim/abc/models/grippers/linear_4310/` includes the gripper MJCF and
+  meshes. Copyright (c) I2RT Robotics.
+- `serving/sglang/omni_yam/data/mujoco/yam/assets/i2rt_yam/` includes the YAM
+  model, arm and station meshes, and their MIT license. Copyright (c) 2025
+  i2rt robotics. The D405 camera mesh has a separate license below.
+  [ABC asset bundle](https://github.com/amazon-far/abc/tree/20ecbe6ff17fa5a3e3ce4013f1f104671a7bea6e/assets/put_bottles/assets/i2rt_yam)
+
+## Playground hardware
+
+Model paths are relative to `ora/sim/abc/models/`.
+
+| Hardware | Directory | Model files | Vendor license |
+| --- | --- | --- | --- |
+| RealSense D405 | `cameras/realsense_d405/` | `component.xml`, `d405_face.obj`, `d405_face.png` | [RealSense ROS · Apache-2.0](https://github.com/realsenseai/realsense-ros/blob/960306819f45006ca3f903aa046bed32c509679a/LICENSE) |
+| RealSense D405 housing | `cameras/realsense_d405/` | `d405_front.stl`, `d405_rear.stl` | [Trossen Robotics / ALOHA · BSD-3-Clause](ora/sim/abc/models/cameras/realsense_d405/LICENSE.shells) |
+| RealSense D435i | `cameras/realsense_d435i/` | `component.xml`, `d435i_0.stl` through `d435i_8.stl` | [RealSense ROS · Apache-2.0](https://github.com/realsenseai/realsense-ros/blob/960306819f45006ca3f903aa046bed32c509679a/LICENSE) · [Intel mesh notice](ora/sim/abc/models/cameras/realsense_d435i/LICENSE.meshes) |
+| Stereolabs ZED 2i | `cameras/zed2i/` | `component.xml`, `zed2i.stl`, `zed2i_face.obj`, `zed2i_face.png` | [Stereolabs · Apache-2.0](https://github.com/stereolabs/zed-ros2-description/blob/22468247c1653d08a1e213809f3e9ce76291487d/package.xml#L12) · [Bundled license](ora/sim/abc/models/cameras/zed2i/LICENSE.housing) |
+| I2RT LinearBot | `platforms/linearbot/` | `platform.json` and all 17 STL meshes | [I2RT Robotics · MIT](https://github.com/i2rt-robotics/i2rt/blob/e46d04786a23bb0c32131000e5ad4c2ddc1bdad0/LICENSE) · [Bundled license](ora/sim/abc/models/stations/i2rt/LICENSE) |
+| MolmoAct2 kit | `platforms/molmoact2/` | `platform.json` (Ora simulation assembly) | [Ai2 assembly reference](https://github.com/allenai/molmoact2/blob/6070080a20321b4f498ab30f28e1d09ac465edb7/assets/m.png) · [Reference project license](https://github.com/allenai/molmoact2/blob/6070080a20321b4f498ab30f28e1d09ac465edb7/LICENSE) |
+
+The `top-*` and `wrist-*` thumbnails show the corresponding camera models.
+`arm-yam.png`, `gripper-crank.png` and `gripper-linear.png` show I2RT hardware.
+The files in `combo/` show the station, gripper and top camera named in each
+filename, together with D405 wrist cameras. [Hardware thumbnails](ora/playground/static/hw)
+
+## ALOHA D405 camera mesh — BSD-3-Clause
+
+`serving/sglang/omni_yam/data/mujoco/yam/assets/i2rt_yam/assets/d405.stl`
+is a byte-for-byte copy of `aloha/assets/d405_solid.stl` from MuJoCo Menagerie.
+Copyright (c) 2023, Trossen Robotics. The full BSD-3-Clause notice accompanies
+the mesh. [Bundled notice](serving/sglang/omni_yam/data/mujoco/yam/assets/i2rt_yam/assets/LICENSE.d405)
+[Source mesh](https://github.com/google-deepmind/mujoco_menagerie/blob/94ea114fa8c60a0fd542c8e1ffeb997204acbea2/aloha/assets/d405_solid.stl)
+· [Upstream license](https://github.com/google-deepmind/mujoco_menagerie/blob/94ea114fa8c60a0fd542c8e1ffeb997204acbea2/aloha/LICENSE)
+
+## Twemoji — CC BY 4.0
+
+Six category-sort textures adapt Twemoji 14.0.2 artwork by Twitter, Inc. and
+other contributors. Each 72 × 72 icon was composited onto a white 96 × 96
+canvas. The asset mapping and full Creative Commons Attribution 4.0
+International license are in `ora/sim/abc/tasks/reasoning_pnp/models/textures/category_sort/`.
+[Twemoji artwork](https://github.com/twitter/twemoji/tree/v14.0.2/assets/72x72)
+· [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+
+## DejaVu Serif Bold — Bitstream Vera font license
+
+The spelling-cube numeral textures use glyphs rendered from DejaVu Serif Bold.
+Copyright (c) 2003 by Bitstream, Inc. Bitstream Vera is a trademark of Bitstream,
+Inc. DejaVu changes are in the public domain.
+[Font notice](ora/sim/abc/tasks/reasoning_pnp/models/textures/number_blocks/LICENSE-DejaVu.txt) · [DejaVu fonts](https://dejavu-fonts.github.io/)
+
+## Hugging Face Transformers and Qwen — Apache License 2.0
+
+The serving utilities under `ora/models/qwen3_vl/` and `ora/models/qwen3_5/`
+include image processing and token computations adapted from Transformers.
+Copyright 2025 The Qwen Team and The HuggingFace Inc. team. All rights reserved.
+The full Apache License 2.0 text is in `LICENSE`.
+[Qwen3-VL source](https://github.com/huggingface/transformers/tree/v5.2.0/src/transformers/models/qwen3_vl)
+· [Qwen3.5 source](https://github.com/huggingface/transformers/tree/v5.14.1/src/transformers/models/qwen3_5)
+
+## Bundled visualization wheels
+
+`scripts/visualization/wheels/` ships modified builds of mjviser 0.0.14
+(Apache License 2.0) and Viser 1.1.1 (MIT). Each wheel includes its upstream
+license under `.dist-info/licenses/`. The adjacent `README.md` identifies the
+changes to each build. [mjviser](https://github.com/mujocolab/mjviser)
+· [Viser](https://github.com/viser-project/viser)

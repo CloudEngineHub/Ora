@@ -1,0 +1,3 @@
+[submodule "ora/external/abc-rigor"]
+	path = ora/external/abc-rigor
+	url = https://github.com/Tonghe-Zhang/abc-rigor.git

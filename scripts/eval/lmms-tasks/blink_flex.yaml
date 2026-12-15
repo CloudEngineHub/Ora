@@ -1,0 +1,7 @@
+group: blink_flex
+task:
+  - blink_flex_groups
+aggregate_metric_list:
+  - metric: blink_acc
+    aggregation: mean
+    weight_by_size: true

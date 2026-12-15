@@ -1,0 +1,36 @@
+dataset_path: FlagEval/EmbSpatial-Bench
+task: "embspatial_flex"
+test_split: test
+output_type: generate_until
+doc_to_visual: !function embspatial_flex_utils.embspatial_doc_to_visual
+doc_to_text: !function embspatial_flex_utils.embspatial_doc_to_text
+doc_to_target: "answer"
+
+process_results: !function embspatial_flex_utils.process_results
+
+metric_list:
+  - metric: embspatial_acc
+    aggregation: !function embspatial_flex_utils.embspatial_aggregate_results
+    higher_is_better: true
+  - metric: ai2thor_accuracy
+    aggregation: !function embspatial_flex_utils.embspatial_aggregate_ai2thor_accuracy
+    higher_is_better: true
+  - metric: mp3d_accuracy
+    aggregation: !function embspatial_flex_utils.embspatial_aggregate_mp3d_accuracy
+    higher_is_better: true
+  - metric: scannet_accuracy
+    aggregation: !function embspatial_flex_utils.embspatial_aggregate_scannet_accuracy
+    higher_is_better: true
+
+lmms_eval_specific_kwargs:
+  default:
+    pre_prompt: "Answer with the option's letter from the given choices directly.\n"
+    post_prompt: ""
+
+generation_kwargs:
+  max_new_tokens: 512
+  temperature: 0
+  do_sample: False
+
+metadata:
+  - version: 0.1

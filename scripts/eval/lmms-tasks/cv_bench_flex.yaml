@@ -1,0 +1,28 @@
+dataset_path: nyu-visionx/CV-Bench
+dataset_name: "default"
+task: "cv_bench_flex"
+test_split: test
+output_type: generate_until
+doc_to_visual: !function cv_bench_flex_utils.cv_bench_doc_to_visual
+doc_to_text: !function cv_bench_flex_utils.cv_bench_doc_to_text
+doc_to_target: "answer"
+
+process_results: !function cv_bench_flex_utils.process_results
+
+metric_list:
+  - metric: cv_bench_acc
+    aggregation: !function cv_bench_flex_utils.cv_bench_aggregate_results
+    higher_is_better: true
+
+lmms_eval_specific_kwargs:
+  default:
+    pre_prompt: "Answer with the option's letter ({}) from the given choices directly."
+    post_prompt: ""
+
+generation_kwargs:
+  max_new_tokens: 512
+  temperature: 0
+  do_sample: False
+
+metadata:
+  - version: 0.1

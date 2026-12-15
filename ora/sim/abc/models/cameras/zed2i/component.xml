@@ -1,0 +1,20 @@
+<mujoco model="zed2i">
+  <compiler angle="radian" meshdir="." texturedir="." />
+  <asset>
+    <mesh name="sensor_mesh" file="zed2i.stl" />
+    <mesh name="front_face" file="zed2i_face.obj" inertia="shell" />
+    <texture name="front_face" type="2d" file="zed2i_face.png" />
+    <material name="front_face" texture="front_face" specular=".8" shininess=".95" />
+  </asset>
+  <worldbody>
+    <body name="base">
+      <geom name="housing" type="mesh" mesh="sensor_mesh" rgba=".18 .18 .18 1" contype="0" conaffinity="0" mass="0" group="2" />
+      <!-- Front (+z) as one textured plate plus the two raised lens bosses:
+           glossy black glass, 120 mm lens baseline, blue LED and ZED mark. -->
+      <geom name="optical_face" type="mesh" mesh="front_face" material="front_face" contype="0" conaffinity="0" mass="0" group="2" />
+      <body name="optical_frame" pos=".009 0 0" quat="0 0 0 1">
+        <camera name="view" quat="0 1 0 0" fovy="58" />
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

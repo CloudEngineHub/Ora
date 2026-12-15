@@ -1,0 +1,40 @@
+<mujoco model="realsense_d435i">
+  <compiler angle="radian" meshdir="." />
+  <asset>
+    <material name="d435i_black_acrylic" rgba="0.0704 0.0704 0.0704 1" specular="0" shininess="0.25" />
+    <material name="d435i_cameras_gray" rgba="0.2961 0.2961 0.2961 1" specular="0" shininess="0.25" />
+    <material name="d435i_ir_emitter" rgba="0.2874 0.6654 0.3278 1" specular="0" shininess="0.25" />
+    <material name="d435i_ir_lens" rgba="0.0356 0.0356 0.0356 1" specular="0" shininess="0.25" />
+    <material name="d435i_ir_rim" rgba="0.7991 0.8070 0.7991 1" specular="0" shininess="0.25" />
+    <material name="d435i_metal_casing" rgba="1 1 1 1" specular="0" shininess="0.25" />
+    <material name="d435i_rgb_pupil" rgba="0.0871 0.0029 0.0093 1" specular="0" shininess="0.25" />
+    <mesh name="d435i_0" file="d435i_0.stl" />
+    <mesh name="d435i_1" file="d435i_1.stl" />
+    <mesh name="d435i_2" file="d435i_2.stl" />
+    <mesh name="d435i_3" file="d435i_3.stl" />
+    <mesh name="d435i_4" file="d435i_4.stl" />
+    <mesh name="d435i_5" file="d435i_5.stl" />
+    <mesh name="d435i_6" file="d435i_6.stl" />
+    <mesh name="d435i_7" file="d435i_7.stl" />
+    <mesh name="d435i_8" file="d435i_8.stl" />
+  </asset>
+  <worldbody>
+    <!-- Menagerie d435i: 90x25x25 mm, device front = +z, RGB pupil at
+         (0.0325, 0, -0.0036). The camera looks along body +z (quat = Ry(180)
+         flips MuJoCo's -z view axis), up = body +y. -->
+    <body name="base">
+      <geom type="mesh" mesh="d435i_0" material="d435i_ir_lens" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_1" material="d435i_ir_emitter" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_2" material="d435i_ir_rim" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_3" material="d435i_ir_lens" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_4" material="d435i_cameras_gray" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_5" material="d435i_black_acrylic" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_6" material="d435i_black_acrylic" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_7" material="d435i_rgb_pupil" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom type="mesh" mesh="d435i_8" material="d435i_metal_casing" contype="0" conaffinity="0" mass="0.072" group="2" />
+      <body name="optical_frame" pos="0.0325 0 0">
+        <camera name="view" quat="0 0 1 0" fovy="42" />
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

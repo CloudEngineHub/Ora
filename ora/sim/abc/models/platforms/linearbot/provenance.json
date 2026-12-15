@@ -1,0 +1,62 @@
+{
+  "public_source": {
+    "model": "https://github.com/i2rt-robotics/i2rt/tree/e46d04786a23bb0c32131000e5ad4c2ddc1bdad0/i2rt/robot_models/linearbot",
+    "license": "MIT",
+    "notice": "../../stations/i2rt/LICENSE",
+    "assets": ["platform.json", "*.stl"]
+  },
+  "processing": "Visual geoms of the mobile base, linear lift and lift holder, posed with the lift at joint9 = -0.5129 so the arm mounts sit 0.7405 m above the floor (the ABC arm bodies at 0.75 m minus the 9.5 mm CAD base offset), expressed in the ABC arm-midpoint frame, one mesh per part. The lift, cable cover, lift holder, base panels and wheel hubs keep every source face; the four caster housings (motor1/3/5/7, 88-89k faces) are quadric-decimated to 20,000 faces and the tires to 2,900 (over 98% of the surface area, under 3.5 mm from the source). Arms, grippers and cameras are not included, nor is the head-camera bracket on the lift carriage: the top camera sits at the mast head instead (hardware.py).",
+  "files": {
+    "base_black_deck.stl": {
+      "sha256": "2c15cf6f406ce3150da9086f0cecd1b6d36a8f5b98bd419f2a20b90a5d09da53"
+    },
+    "base_white_panels.stl": {
+      "sha256": "c703b917d5a071bc53075c347fb58f82c25c480c13149901cebbe4106c18ab28"
+    },
+    "linear_cable_cover.stl": {
+      "sha256": "afa9d41b7eaae0c7f0a7744950b8e09e156448b4f79375e00dbcf39651c04dc1"
+    },
+    "linear_lift.stl": {
+      "sha256": "4ae662f6fc6194327703598468832809f829da9d6ca2f071599b1b5061d74e97"
+    },
+    "linear_lift_holder.stl": {
+      "sha256": "532585e5c85ba165a5832a770503a80e5ba6b48602b5cd460dd3e4c0d3d1a606"
+    },
+    "motor1.stl": {
+      "sha256": "2c4b99f02ff2c5941e049581a3a3732008d32a9244e3889cba8ee1296682e646"
+    },
+    "motor2_hub.stl": {
+      "sha256": "4826ce4aad0143bcec460e96aca2057df2fbdd19b73bc5da2f39eef68e607b33"
+    },
+    "motor2_tire.stl": {
+      "sha256": "2417d847b2d896132c26445524748581c414771d63df89030e74c324eb033ee8"
+    },
+    "motor3.stl": {
+      "sha256": "b99cbcc38c414841cb7425c3ed8d34e7c46d064a137d0d1afca649d409cf1c36"
+    },
+    "motor4_hub.stl": {
+      "sha256": "3fac703d2b5ec773d3ad96a42ead7229cee8e1c76e05121fc4ef85e2b40ba88f"
+    },
+    "motor4_tire.stl": {
+      "sha256": "e99ff2b8071d6c02ecf39421da88fe775b3d656be21e20deac01390e5dc29a5d"
+    },
+    "motor5.stl": {
+      "sha256": "a30447ebf92f5d592c3319ab5995873785bf4645fd93ff59d7af4c192e3bd3ee"
+    },
+    "motor6_hub.stl": {
+      "sha256": "23f1b1de3cfa26b4731e28e74bcead2a45c96646aeea32133048d1e22d28adc3"
+    },
+    "motor6_tire.stl": {
+      "sha256": "115efdb01fa7de5dd15d98f596f2a3283c3abbeb7bc24c68a4a1909aa5c71cc2"
+    },
+    "motor7.stl": {
+      "sha256": "a19a8a0f95a58236ad7df8b3324a7d8dbc8843ebaa603c520ed9c4c909cf34d7"
+    },
+    "motor8_hub.stl": {
+      "sha256": "da775e712ef5229290a830fc2422159022cc5957557a5ba70cc3582839197226"
+    },
+    "motor8_tire.stl": {
+      "sha256": "75a3f26eec50bec1564bc51177284f7a67b335aab2b3eb678524436e07f91ddd"
+    }
+  }
+}

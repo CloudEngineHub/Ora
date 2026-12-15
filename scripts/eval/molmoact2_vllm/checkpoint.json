@@ -1,0 +1,23 @@
+{
+  "revision": "e432d85f6e039edca44afb93c262f3084ab72a9c",
+  "hashes": {
+    "chat_template.jinja": "ec66862fda57dc1aef90a21b2a0f64c18a280e2483206449bd251a73b8993101",
+    "tokenizer.json": "d5395aefc9b1b7f0385d8c86a2f1775e5af81bdfbf9f2d97827ea37921d9f862",
+    "tokenizer_config.json": "0ffb85ef66d5b354f53a341ff01edc5137c324981bf37928b86bcdee2b265415",
+    "config.json": "12bb27d584b3b91ebf86b6f85327a3f934f239b5fcdf5f89298e91d7c9516112",
+    "generation_config.json": "52ed940eef55d9a7e41adc8cac3408b01e26727ef828309c962f0ae5890cd281",
+    "processor_config.json": "bd5ad3ddc456b7534005e075a5c3cb0644da5e4b1aa77f1d74268a9e4c7f071a",
+    "configuration_molmoact2.py": "ccc1b24db7ab42b30705414b14de9601b1d82fba6f6d85393b0e9cbe1052fac4",
+    "image_processing_molmoact2.py": "bb623a013e7f897ffb938990bd02374b61dabcabd87f9f19d59111ec88ecf675",
+    "processing_molmoact2.py": "61ec88c04cf70844dc98ab518d332911ec32cf5f24f052b7413ddd5d61483109",
+    "video_processing_molmoact2.py": "8da721aa638da65aaa35e458920037c16b81dca344a623bb08db2b73f9ce9992",
+    "modeling_molmoact2.py": "3e0090b8cc045d59911c0a579815ebd17ce0423f9fdd03be887412df5c7b8b49",
+    "inference.py": "14a328aa9c8094fe5bf6d99aa98d49d0337485ff48f828cc1944bb66318cc67d",
+    "model.safetensors.index.json": "273799bed0cbdc2c4a7a524c294652a0538c482e5e1148cf403951e836722c06",
+    "model-00001-of-00005.safetensors": "512674fc34842123fd4405fc72143bf8d48ee71165b0dc59e666132ca9447dc9",
+    "model-00002-of-00005.safetensors": "d3c335f3291604d25e2092e0a22441752949745050c894d18537394f8f66ac84",
+    "model-00003-of-00005.safetensors": "198e7aeebcd24150db62e0af096d81c7054b57491edff01179f71b1ef8f2e2fe",
+    "model-00004-of-00005.safetensors": "a81faa0f56099dd27590c1088e73b0a84e9fad71a322a90b89eb31dfd283d278",
+    "model-00005-of-00005.safetensors": "6b2eee6db4ad12f8b78fc3b0143aa4bd2510f477cdb2e736c355c41d26850afe"
+  }
+}

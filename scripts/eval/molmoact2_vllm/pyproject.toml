@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools==80.10.2"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "molmoact2-lmms-adapter"
+version = "0.1.0"
+requires-python = "==3.12.*"
+dependencies = [
+    # Install the matching precompiled Blackwell kernels for offline serving.
+    "flashinfer-cubin==0.6.4",
+    "huggingface-hub>=0.34,<1",
+    # vLLM 0.17.1's Blackwell FlashAttention kernels use the CUTLASS 4.4 API.
+    "nvidia-cutlass-dsl==4.4.1",
+    "quack-kernels==0.3.2",
+    "torch==2.10.0",
+    "torchaudio==2.10.0",
+    "torchvision==0.25.0",
+    "transformers==4.57.6",
+    "vllm==0.17.1",
+]
+
+[project.entry-points."vllm.general_plugins"]
+molmoact2_lmms = "molmoact2_adapter:register"
+
+[tool.setuptools]
+packages = ["molmoact2_adapter"]
+
+[tool.uv]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu129" }
+torchaudio = { index = "pytorch-cu129" }
+torchvision = { index = "pytorch-cu129" }
+
+[[tool.uv.index]]
+name = "pytorch-cu129"
+url = "https://download.pytorch.org/whl/cu129"
+explicit = true
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true

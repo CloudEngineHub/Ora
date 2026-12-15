@@ -1,0 +1,96 @@
+// Shared copy-on-write mjModel images: a compiled model stored once (node-wide, /dev/shm) in its in-memory layout,
+// mapped MAP_PRIVATE by every process that uses it. Pages are shared through the page cache until a process writes
+// one (MuJoCo models are read-only to physics; the UI's in-place edits touch a few pages). Load = mmap + pointer
+// rebase: no copy, no per-client model memory beyond the edited pages.
+// Image: [header 4096 B: magic, version, sizeof(mjModel), nbuffer, buffer offset][mjModel struct][pad][buffer].
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <mujoco/mujoco.h>
+
+#define MAGIC 0x4d4a5348415245ULL  // "MJSHARE"
+#define PAGE 4096
+typedef struct { uint64_t magic, version, model_size, nbuffer, offset; } header_t;
+
+#define POINTERS /*@POINTERS@*/
+
+static size_t round_up(size_t n) { return (n + PAGE - 1) / PAGE * PAGE; }
+
+// registry of mapped buffers, so mj_deleteModel's mju_free(m->buffer) unmaps instead of free()
+typedef struct map_s { void* buffer; void* base; size_t len; struct map_s* next; } map_t;
+static map_t* maps;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static void (*prev_free)(void*);
+static long live;
+
+static void share_free(void* p) {
+  pthread_mutex_lock(&lock);
+  for (map_t** q = &maps; *q; q = &(*q)->next) {
+    if ((*q)->buffer == p) {
+      map_t* m = *q; *q = m->next; live--;
+      pthread_mutex_unlock(&lock);
+      munmap(m->base, m->len); free(m);
+      return;
+    }
+  }
+  pthread_mutex_unlock(&lock);
+  if (prev_free) prev_free(p); else free(p);  // MuJoCo's default allocator is malloc-compatible (aligned_alloc)
+}
+
+static void install(void) {
+  pthread_mutex_lock(&lock);
+  if (mju_user_free != share_free) { prev_free = mju_user_free; mju_user_free = share_free; }
+  pthread_mutex_unlock(&lock);
+}
+
+long mjshare_live(void) { return live; }
+
+int mjshare_save(const mjModel* m, const char* path) {
+  header_t h = {MAGIC, mj_version(), sizeof(mjModel), (uint64_t)m->nbuffer, round_up(PAGE + sizeof(mjModel))};
+  mjModel copy = *m;  // pointers stored as offsets into the buffer (0 = NULL, else offset + 1)
+#define X(name) copy.name = m->name ? (void*)((char*)m->name - (char*)m->buffer + 1) : NULL;
+  POINTERS
+#undef X
+  copy.buffer = NULL;
+  FILE* f = fopen(path, "wb");
+  if (!f) return -errno;
+  char pad[PAGE] = {0};
+  int ok = fwrite(&h, sizeof h, 1, f) == 1 && fwrite(pad, PAGE - sizeof h, 1, f) == 1 &&
+           fwrite(&copy, sizeof copy, 1, f) == 1 &&
+           fwrite(pad, h.offset - PAGE - sizeof copy, 1, f) == (h.offset - PAGE - sizeof copy ? 1u : 0u) &&
+           fwrite(m->buffer, 1, m->nbuffer, f) == (size_t)m->nbuffer;
+  return fclose(f) == 0 && ok ? 0 : -EIO;
+}
+
+mjModel* mjshare_open(const char* path) {
+  install();
+  int fd = open(path, O_RDONLY);
+  if (fd < 0) return NULL;
+  struct stat st;
+  header_t h;
+  if (fstat(fd, &st) || pread(fd, &h, sizeof h, 0) != sizeof h || h.magic != MAGIC || h.version != (uint64_t)mj_version() ||
+      h.model_size != sizeof(mjModel) || h.offset + h.nbuffer != (uint64_t)st.st_size) { close(fd); return NULL; }
+  void* base = mmap(NULL, st.st_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);  // writes: private copies
+  close(fd);
+  if (base == MAP_FAILED) return NULL;
+  mjModel* m = (mjModel*)malloc(sizeof(mjModel));  // freed by mj_deleteModel -> share_free -> free
+  map_t* rec = (map_t*)malloc(sizeof(map_t));
+  if (!m || !rec) { munmap(base, st.st_size); free(m); free(rec); return NULL; }
+  memcpy(m, (char*)base + PAGE, sizeof(mjModel));
+  m->buffer = (char*)base + h.offset;
+#define X(name) m->name = m->name ? (void*)((char*)m->buffer + ((uintptr_t)m->name - 1)) : NULL;
+  POINTERS
+#undef X
+  rec->buffer = m->buffer; rec->base = base; rec->len = st.st_size;
+  pthread_mutex_lock(&lock);
+  rec->next = maps; maps = rec; live++;
+  pthread_mutex_unlock(&lock);
+  return m;
+}

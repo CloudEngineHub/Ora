@@ -1,0 +1,4 @@
+dataset_name: "Visual_Similarity"
+tag: "blink_flex_groups"
+task: "blink_flex_visual_similarity"
+include: _blink_flex_template.yaml

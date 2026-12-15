@@ -1,0 +1,18 @@
+[project]
+name = "ora-lmms-eval"
+version = "0.1.0"
+description = "Pinned image benchmarks for Ora and MolmoAct2"
+requires-python = ">=3.12"
+dependencies = [
+    "lmms-eval",
+]
+
+[tool.uv.sources]
+lmms-eval = { git = "https://github.com/EvolvingLMMs-Lab/lmms-eval.git", rev = "a6f96fe9069e1054e27ebfc2863d6589987220a6" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["ora_lmms_eval"]

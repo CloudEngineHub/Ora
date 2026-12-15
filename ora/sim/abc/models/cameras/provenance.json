@@ -1,0 +1,123 @@
+{
+  "note": "Camera housing visuals only. Optical frames, intrinsics and collision proxies stay as hardware.py defines them.",
+  "public_sources": {
+    "realsense_d405": {
+      "model": "https://github.com/realsenseai/realsense-ros/tree/960306819f45006ca3f903aa046bed32c509679a/realsense2_description",
+      "license": "Apache-2.0",
+      "license_url": "https://github.com/realsenseai/realsense-ros/blob/960306819f45006ca3f903aa046bed32c509679a/LICENSE",
+      "assets": [
+        "realsense_d405/component.xml",
+        "realsense_d405/d405_face.obj",
+        "realsense_d405/d405_face.png"
+      ]
+    },
+    "aloha_d405_shells": {
+      "mesh": "https://github.com/google-deepmind/mujoco_menagerie/blob/94ea114fa8c60a0fd542c8e1ffeb997204acbea2/aloha/assets/d405_solid.stl",
+      "license": "BSD-3-Clause",
+      "notice": "realsense_d405/LICENSE.shells",
+      "assets": [
+        "realsense_d405/d405_front.stl",
+        "realsense_d405/d405_rear.stl"
+      ]
+    },
+    "realsense_d435i": {
+      "mesh": "https://github.com/realsenseai/realsense-ros/blob/960306819f45006ca3f903aa046bed32c509679a/realsense2_description/meshes/d435.dae",
+      "conversion": "https://github.com/google-deepmind/mujoco_menagerie/blob/94ea114fa8c60a0fd542c8e1ffeb997204acbea2/realsense_d435i/README.md",
+      "license": "Apache-2.0",
+      "notice": "realsense_d435i/LICENSE.meshes",
+      "assets": [
+        "realsense_d435i/component.xml",
+        "realsense_d435i/d435i_[0-8].stl"
+      ]
+    },
+    "zed2i": {
+      "mesh": "https://github.com/stereolabs/zed-ros2-description/blob/22468247c1653d08a1e213809f3e9ce76291487d/meshes/zed2i.stl",
+      "license": "Apache-2.0",
+      "notice": "zed2i/LICENSE.housing",
+      "assets": [
+        "zed2i/component.xml",
+        "zed2i/zed2i.stl",
+        "zed2i/zed2i_face.obj",
+        "zed2i/zed2i_face.png"
+      ]
+    }
+  },
+  "files": {
+    "realsense_d405/d405_face.obj": {
+      "sha256": "e5788e07be8450b31e8e16462f8286dd363e60f2a45b8ec1c4c20c62e63a43a8",
+      "processing": "copied"
+    },
+    "realsense_d405/d405_face.png": {
+      "sha256": "32b96503dc95201a543d80c5d98b451139db8a2c5b019e6460a6851a9095dd07",
+      "processing": "copied"
+    },
+    "realsense_d405/d405_front.stl": {
+      "sha256": "bcbc637ffd1e41fdeb61f384c0c986f7e2a405e02896887fc653c291e6f3f74c",
+      "processing": "copied (vertices welded, 92 degenerate faces dropped: 14160 faces)"
+    },
+    "realsense_d405/d405_rear.stl": {
+      "sha256": "4b18ab8c72a7d0429f0fc5a8c5381c266cba28b8f7f0de0a9c568d79c54b7987",
+      "processing": "copied (vertices welded: 10592 faces)"
+    },
+    "realsense_d405/component.xml": {
+      "processing": "asset paths made local; uses the I2RT wrist mounts",
+      "sha256": "4089fe64e780992e464382a8ccc6e8107fbb4e07ecde1b62e7e6f0273c477840"
+    },
+    "realsense_d435i/d435i_0.stl": {
+      "sha256": "badd2ef489f6e40cffc83a01d84ddd6b3af85c1b66f03dcd5a97412c203672c8",
+      "processing": "OBJ -> binary STL"
+    },
+    "realsense_d435i/d435i_1.stl": {
+      "sha256": "c71dca60e1e6e544cccb659d86aef4cbe0a8272f87aa51e6285ffe64591afca7",
+      "processing": "OBJ -> binary STL"
+    },
+    "realsense_d435i/d435i_2.stl": {
+      "sha256": "4da3cc11f7b7bfa68a8f1eb946243ed4e88abc7a9c45dcd8d3d974aff9d34032",
+      "processing": "OBJ -> binary STL (vertices welded: 3492 faces)"
+    },
+    "realsense_d435i/d435i_3.stl": {
+      "sha256": "a80f177ec955a9e1cf9c41f31e099ea4c1b96fe78f50cc2a5373c2cf1c4913c6",
+      "processing": "OBJ -> binary STL"
+    },
+    "realsense_d435i/d435i_4.stl": {
+      "sha256": "251410317064f6c93fa26b96bc77730ac75bde437fdc4cf77a86d355f5ae1624",
+      "processing": "OBJ -> binary STL, vertex-clustered on a 0.4 mm grid: 55527 -> 12519 faces, 98.4% of the surface area"
+    },
+    "realsense_d435i/d435i_5.stl": {
+      "sha256": "4131aea71072ddf190463265cab9992b000b4a3ca5396d3171bfd09d26630662",
+      "processing": "OBJ -> binary STL (vertices welded: 4940 faces)"
+    },
+    "realsense_d435i/d435i_6.stl": {
+      "sha256": "231947c2e0f824ae9087adb3cf92a5c28e9664b45009a26323816ffb86c5d822",
+      "processing": "OBJ -> binary STL (vertices welded: 7250 faces)"
+    },
+    "realsense_d435i/d435i_7.stl": {
+      "sha256": "42b9291fb36650a2c4c0119c05857a7485c3623c26803683fd515d5c80508e89",
+      "processing": "OBJ -> binary STL"
+    },
+    "realsense_d435i/d435i_8.stl": {
+      "sha256": "0f1caecdbda173a5a2368f50e13d2def7940492dc54228747444496fd3723c87",
+      "processing": "OBJ -> binary STL, vertex-clustered on a 0.4 mm grid: 134753 -> 29828 faces, 99.4% of the surface area"
+    },
+    "realsense_d435i/component.xml": {
+      "processing": "asset paths made local; meshes renamed to .stl",
+      "sha256": "945252ecf2382569469d9d0a38cd67867ba93894ead82f7855dcb15e9eab453e"
+    },
+    "zed2i/zed2i.stl": {
+      "sha256": "dc4b6ccf399a2684a6597725692f0cc13e87eef88e968ff88a294c196b183880",
+      "processing": "copied"
+    },
+    "zed2i/zed2i_face.obj": {
+      "sha256": "93aaa6f898634d296bb151b3c8911e598f9ea69ce8ae7da1850c3b2e75b7fe79",
+      "processing": "copied"
+    },
+    "zed2i/zed2i_face.png": {
+      "sha256": "01d335d6d01cda815111b2ffa5cc0e12c6886a66dcb3182769e30e3e6ba3c0fd",
+      "processing": "copied"
+    },
+    "zed2i/component.xml": {
+      "processing": "asset paths made local",
+      "sha256": "1e302c9bbf6d57ffcfe413f3477c5bcf99e566b0015403f428eded3a5234f014"
+    }
+  }
+}

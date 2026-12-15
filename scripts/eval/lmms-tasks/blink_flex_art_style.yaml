@@ -1,0 +1,4 @@
+dataset_name: "Art_Style"
+tag: "blink_flex_groups"
+task: "blink_flex_art_style"
+include: _blink_flex_template.yaml

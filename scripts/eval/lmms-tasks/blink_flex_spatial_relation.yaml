@@ -1,0 +1,4 @@
+dataset_name: "Spatial_Relation"
+tag: "blink_flex_groups"
+task: "blink_flex_spatial_relation"
+include: _blink_flex_template.yaml

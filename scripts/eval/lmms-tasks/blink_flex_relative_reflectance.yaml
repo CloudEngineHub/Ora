@@ -1,0 +1,4 @@
+dataset_name: "Relative_Reflectance"
+tag: "blink_flex_groups"
+task: "blink_flex_relative_reflectance"
+include: _blink_flex_template.yaml

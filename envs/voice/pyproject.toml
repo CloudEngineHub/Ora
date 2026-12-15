@@ -1,0 +1,32 @@
+# Isolated environment for the playground's voice service (ora/playground/voice_worker.py): live dictation
+# (faster-whisper large-v3-turbo on CTranslate2) and a neural voice (Kokoro-82M), one process for every browser tab.
+# About 2.5 GB of GPU memory; the weights download from the Hugging Face hub on first start (HF_HOME).
+#
+# Setup:   uv --project envs/voice sync        (or scripts/playground_setup.sh --voice)
+# Run:     envs/voice/.venv/bin/python ora/playground/voice_worker.py --port 8779
+
+[project]
+name = "playground-voice"
+version = "0.0.1"
+requires-python = "==3.12.*"
+dependencies = [
+    # Dictation: Whisper on CTranslate2 (its CUDA 12 cuBLAS / cuDNN come as wheels), PyAV reads the browser's webm/opus.
+    "faster-whisper==1.2.1",
+    "ctranslate2==4.9.3",
+    "av==19.1.0",
+    "nvidia-cublas-cu12==12.9.3.13",
+    "nvidia-cudnn-cu12==9.29.0.40",
+    # Voice: Kokoro-82M (PyTorch) and its English text front end (misaki + the small spaCy model).
+    "kokoro==0.9.4",
+    "misaki==0.9.4",
+    "torch==2.15.0",
+    "spacy==3.8.21",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "soundfile==0.14.0",
+    # The service itself.
+    "websockets==17.4",
+    "numpy==2.5.5",
+]
+
+[tool.uv]
+package = false

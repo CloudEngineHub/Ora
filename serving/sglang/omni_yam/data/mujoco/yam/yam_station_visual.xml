@@ -1,0 +1,13 @@
+<mujoco model="yam_station_visual">
+  <!--Task-independent station geometry; robot chains and cameras are shared with the integration model.-->
+  <include file="yam_mink_minimal.xml" />
+  <worldbody>
+    <geom type="mesh" contype="0" conaffinity="0" group="2" density="0" rgba="0.60 0.62 0.68 1" mesh="base_visual_gate" />
+    <geom name="back_wall" type="box" size="0.005 0.65 1.0" pos="0.9 0 1.0" group="2" contype="0" conaffinity="0" rgba="0.88 0.88 0.88 1" />
+    <geom name="left_wall" type="box" size="0.45 0.005 1.0" pos="0.45 0.65 1.0" group="2" contype="0" conaffinity="0" rgba="0.88 0.88 0.88 1" />
+    <geom name="right_wall" type="box" size="0.45 0.005 1.0" pos="0.45 -0.65 1.0" group="2" contype="0" conaffinity="0" rgba="0.88 0.88 0.88 1" />
+    <body name="play_table">
+      <geom size="0.2975 0.65 0.005" pos="0.6 0 0.745" type="box" group="2" contype="0" conaffinity="0" rgba="0.92 0.92 0.92 1" />
+    </body>
+  </worldbody>
+</mujoco>

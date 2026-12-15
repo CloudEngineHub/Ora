@@ -1,0 +1,31 @@
+<mujoco model="realsense_d405">
+  <compiler angle="radian" meshdir="." texturedir="." />
+  <asset>
+    <mesh name="sensor_mesh" file="d405_rear.stl" />
+    <mesh name="front_shell" file="d405_front.stl" />
+    <mesh name="front_face" file="d405_face.obj" inertia="shell" />
+    <texture name="front_face" type="2d" file="d405_face.png" />
+    <material name="front_face" texture="front_face" specular=".7" shininess=".9" />
+  </asset>
+  <worldbody>
+    <body name="base">
+      <geom name="housing" type="mesh" mesh="sensor_mesh" rgba=".706 .702 .714 1" contype="0" conaffinity="0" mass="0" group="2" />
+      <!-- The housing STL's front is +z (recessed glass at z=0, the side the
+           camera looks out of); its back (z=-23 mm) carries the two M3 mounting
+           holes. Two shells with different aluminium shades meet at the seam. The
+           front is one textured plate: rim, black glass, and the two stereo
+           lenses on their 18 mm baseline. The USB-C slit and its two screw
+           holes sit on the camera's left side (+x). -->
+      <geom name="front_shell" type="mesh" mesh="front_shell" rgba=".847 .843 .863 1" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom name="usb_slot" type="box" size=".002 .0069 .0018" pos=".018 0 -.0162" rgba=".05 .05 .055 1" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom name="usb_shell" type="box" size=".0005 .0043 .0012" pos=".0199 0 -.0162" rgba=".62 .63 .65 1" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom name="usb_opening" type="box" size=".0001 .0037 .0006" pos=".02045 0 -.0162" rgba=".05 .05 .055 1" contype="0" conaffinity="0" mass="0" group="2" />
+      <geom name="screw_hole_upper" type="cylinder" size=".0008 .0013" pos=".0193 .009 -.01618" rgba=".12 .12 .125 1" contype="0" conaffinity="0" mass="0" group="2" quat=".70710678 0 .70710678 0" />
+      <geom name="screw_hole_lower" type="cylinder" size=".0008 .0013" pos=".0193 -.009 -.01618" rgba=".12 .12 .125 1" contype="0" conaffinity="0" mass="0" group="2" quat=".70710678 0 .70710678 0" />
+      <geom name="optical_face" type="mesh" mesh="front_face" material="front_face" contype="0" conaffinity="0" mass="0" group="2" />
+      <body name="optical_frame" pos=".009 0 0" quat="0 0 0 1">
+        <camera name="view" quat="0 1 0 0" fovy="58" />
+      </body>
+    </body>
+  </worldbody>
+</mujoco>

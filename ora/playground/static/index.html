@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-theme="light" class="booting">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ora · agent</title>
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%23232F3E%22 stroke=%22%23FF9900%22 stroke-width=%222%22/%3E%3C/svg%3E">
+</head>
+<body>
+<!-- The whole window is the live 3D station (the station's scene drawn by the browser's WebGL, over the frames the station draws); the HUD floats over it. -->
+<div class="stage" id="stage"><iframe id="viser" class="viser-frame" title="Station 3D view" hidden></iframe><canvas id="view" class="view-frame loading" aria-label="Station 3D view"></canvas><div class="view-loading" id="view-loading" aria-live="polite"><div class="vl-row"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3c0 5 10 6 10 9s-10 4-10 9M17 3c0 5-10 6-10 9s10 4 10 9"/></svg><span id="vl-text"><strong>Loading the station</strong><small>Connecting to the station… (1/2)</small></span></div><div class="vl-bar"><i id="vl-fill"></i></div></div><div class="busy-wait" id="busy-wait" hidden aria-live="polite"><div class="vl-row"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12M6 21h12M7 3c0 5 10 6 10 9s-10 4-10 9M17 3c0 5-10 6-10 9s10 4 10 9"/></svg><span id="bw-text"></span></div><div class="vl-bar"><i id="bw-fill"></i></div></div></div>
+
+<header class="hud-top">
+  <button class="orb" id="side-btn" data-icon="history" title="Sessions and history"></button>
+  <div class="brand">Ora</div>
+  <div class="sess-chip" id="sess-chip"></div>
+  <div class="spacer"></div>
+  <div class="status" id="server-pill" title="Model server"><i></i><span>checking…</span></div>
+  <div class="orb-col">
+    <button class="orb" id="settings-btn" data-icon="gear" data-tip="Settings" aria-label="Settings"></button>
+    <button class="orb" id="robot-btn" data-icon="robot" data-tip="Robot" aria-label="Robot"></button>
+    <button class="orb" id="scene-btn" data-icon="scene" data-tip="Scene" aria-label="Scene"></button>
+    <button class="orb" id="rec-btn" data-icon="rec" data-tip="Record episodes (MCAP)" aria-label="Record" hidden></button>
+  </div>
+</header>
+
+<aside class="side" id="side" aria-hidden="true">
+  <div class="panel-head"><span>Sessions</span><button class="orb xs" id="new-session" data-icon="plus" title="New session"></button></div>
+  <div class="side-body" id="side-body"></div>
+</aside>
+
+<section class="cams" id="cams"></section>
+<div class="fault" id="fault" hidden></div><div class="fault" id="ctx-limit" hidden></div><div class="fault" id="link-held" hidden></div><div class="link-stat" id="link-stat" hidden></div><button type="button" class="fault-badge" id="fault-badge" title="Station held: open the fault window" hidden></button>
+
+<div class="panel pop settings" id="settings-pop" hidden></div>
+
+<div class="dock" id="dock">
+  <form class="bar" id="composer" autocomplete="off">
+    <div class="attach-row" id="attach-row" hidden></div>
+    <div class="bar-top">
+      <div id="input" class="input" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Tell the robot agent what to do"></div>
+      <div class="voice">
+        <button type="button" class="ib" id="mic-btn" data-icon="mic" data-tip="Voice" aria-label="Voice"></button>
+        <button type="button" class="ib" id="speaker-btn" data-icon="speakerOff" data-tip="Speak replies" aria-label="Speak replies"></button>
+      </div>
+    </div>
+    <div class="bar-bottom">
+      <button type="button" class="ib g" id="box-btn" data-icon="box" data-tip="Box" aria-label="Box"></button>
+      <button type="button" class="ib g" id="point-btn" data-icon="point" data-tip="Point" aria-label="Point"></button>
+      <button type="button" class="ib o" id="image-btn" data-icon="image" data-tip="Image" aria-label="Image"></button>
+      <button type="button" class="ib o" id="video-btn" data-icon="video" data-tip="Video" aria-label="Video"></button>
+      <span class="spacer"></span>
+      <button type="button" class="ib u" id="send-btn" data-icon="msg" data-tip="Send" aria-label="Send"></button>
+      <button type="button" class="ib go" id="start-btn" data-icon="play" data-tip="Start" aria-label="Start"></button>
+      <button type="button" class="ib stop" id="pause-btn" data-icon="pause" data-tip="Pause" aria-label="Pause"></button>
+      <button type="button" class="ib" id="home-btn" data-icon="home" data-tip="Home" aria-label="Home (double-click: Zero Joint)"></button>
+      <label class="model-pick" data-tip="Model"><select id="model-pick" aria-label="Model"><option>Ora</option></select></label>
+    </div>
+    <input type="file" id="image-file" accept="image/*" hidden>
+    <input type="file" id="video-file" accept="video/*,.mkv,.avi,.mov,.webm" hidden>
+  </form>
+  <section class="dialogue gone" id="dialogue">
+    <div class="dlg-status" id="gen-status" hidden><span id="gen-label">Reasoning...</span> <span id="timeline-stats"></span></div>
+    <div class="transcript" id="transcript"></div>
+    <div class="dlg-foot"><span class="spacer"></span>
+      <button type="button" class="ib xs" id="dlg-expand" data-icon="chevDown" data-tip="Fold reasoning" aria-label="Fold reasoning"></button></div>
+  </section>
+  <div class="hint" id="composer-hint"></div>
+</div>
+<div class="panel flank right" id="robot-pop" hidden></div>
+<div class="panel flank right" id="scene-pop" hidden></div>
+
+<dialog id="new-dialog">
+  <form method="dialog" class="new-form">
+    <h3>New session</h3>
+    <p class="muted">Each session is its own episode and context on the model server.</p>
+    <label>Robot id<input name="robot" value="yam-hardware"></label>
+    <label>Model<select name="model" id="new-model"></select></label>
+    <label>Station<select name="station" id="new-station"></select></label>
+    <menu><button value="cancel" class="btn ghost">Cancel</button><button value="ok" class="btn primary">Create</button></menu>
+  </form>
+</dialog>
+<script>  // this tab's id (kept across reloads; a duplicated tab takes a new one) and its own station, fetched beside the modules
+(() => {
+  const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+  let t = null; try { t = sessionStorage.getItem('tab'); if (!t) sessionStorage.setItem('tab', t = fresh()); } catch { }
+  window.TAB = t ||= fresh(); window.CFG = fetch('/api/config?tab=' + t).then(r => r.json());
+  try {
+    const bc = new BroadcastChannel('agentui-tab'), t0 = performance.now();
+    bc.onmessage = e => {
+      if (e.data.hello === t) bc.postMessage({ taken: t });
+      else if (e.data.taken === t && performance.now() - t0 < 3000) { try { sessionStorage.removeItem('tab'); } catch { } location.reload(); }
+    };
+    bc.postMessage({ hello: t });
+  } catch { }
+})();
+</script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

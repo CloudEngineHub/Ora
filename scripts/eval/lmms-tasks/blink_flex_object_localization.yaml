@@ -1,0 +1,4 @@
+dataset_name: "Object_Localization"
+tag: "blink_flex_groups"
+task: "blink_flex_object_localization"
+include: _blink_flex_template.yaml

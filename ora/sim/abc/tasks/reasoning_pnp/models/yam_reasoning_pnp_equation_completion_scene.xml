@@ -1,0 +1,692 @@
+<mujoco model="reasoning_pnp_equation_completion">
+  <compiler angle="radian" meshdir="../../../../../external/abc-rigor/abc_sim/models/assets" texturedir="textures/number_blocks" />
+  <size nuserdata="432" />
+  <option integrator="implicitfast" />
+  <visual>
+    <global azimuth="120" elevation="-20" offwidth="1920" offheight="1080" />
+    <quality shadowsize="8192" offsamples="16" />
+    <headlight ambient="0.40 0.40 0.40" diffuse="0.0 0.0 0.0" specular="0 0 0" />
+    <rgba haze="1.0 1.0 1.0 1" />
+  </visual>
+  <default>
+    <default class="yam">
+      <position inheritrange="1" />
+      <joint frictionloss="0.1" axis="0 0 1" />
+      <default class="dm4340">
+        <joint armature="0.032" />
+        <position kp="40" kv="2.5" forcerange="-28 28" />
+      </default>
+      <default class="dm4310">
+        <joint armature="0.0018" />
+        <position kp="10" kv="1" forcerange="-10 10" />
+      </default>
+      <default class="visual">
+        <geom type="mesh" contype="0" conaffinity="0" density="0" group="2" material="black" />
+      </default>
+      <default class="collision">
+        <geom group="3" type="capsule" friction="2.0 0.1 0.01" condim="6" />
+        <default class="sphere_collision">
+          <geom size="0.0006 0 0" type="sphere" rgba="1 0 0 1" friction="4.0 0.1 0.01" condim="6" solimp="0.998 0.998 0.001" solref="0.004 1" priority="2" />
+        </default>
+      </default>
+      <default class="finger">
+        <joint type="slide" armature="0.1" frictionloss="0.1" />
+        <position ctrlrange="0.0 0.0495" kp="400" kv="14" inheritrange="0" />
+      </default>
+    </default>
+    <default class="building_block">
+      <geom type="mesh" contype="0" conaffinity="0" density="0" group="2" priority="1" />
+    </default>
+    <default class="building_block_col">
+      <geom type="mesh" condim="6" friction="3.0 0.1 0.01" density="0" solref="0.004 1" solimp="0.998 0.998 0.001" priority="1" group="3" rgba="0 0 0 0" />
+    </default>
+    <default class="sms_block">
+      <geom contype="0" conaffinity="0" density="0" group="2" priority="1" />
+    </default>
+    <default class="sms_block_col">
+      <geom condim="6" friction="3.0 0.1 0.01" density="0" solref="0.004 1" solimp="0.998 0.998 0.001" priority="1" group="3" rgba="0 0 0 0" />
+    </default>
+  </default>
+  <asset>
+    <material name="black" rgba="0.30 0.30 0.30 1" />
+    <material name="white" rgba="0.9 0.9 0.9 1" />
+    <material name="sms_base_mat" rgba="0.80 0.52 0.25 1" />
+    <material name="sms_cube_mat" rgba="0.26 0.52 0.80 1" />
+    <material name="sms_roof_mat" rgba="0.80 0.30 0.30 1" />
+    <mesh file="i2rt_yam/assets/model2.stl" />
+    <mesh file="i2rt_yam/assets/model2__2.stl" />
+    <mesh file="i2rt_yam/assets/model2__3.stl" />
+    <mesh file="i2rt_yam/assets/model2__4.stl" />
+    <mesh file="i2rt_yam/assets/model2__5.stl" />
+    <mesh file="i2rt_yam/assets/model2__6.stl" />
+    <mesh file="i2rt_yam/assets/model2__7.stl" />
+    <mesh file="i2rt_yam/assets/model2__8.stl" />
+    <mesh file="i2rt_yam/assets/model2__9.stl" />
+    <mesh file="i2rt_yam/assets/model2__10.stl" />
+    <mesh file="i2rt_yam/assets/model2__11.stl" />
+    <mesh file="i2rt_yam/assets/model2__12.stl" />
+    <mesh file="i2rt_yam/assets/model2__13.stl" />
+    <mesh file="i2rt_yam/assets/model2__14.stl" />
+    <mesh file="i2rt_yam/assets/model2__15.stl" />
+    <mesh file="i2rt_yam/assets/model2__16.stl" />
+    <mesh file="i2rt_yam/assets/model2__17.stl" />
+    <mesh name="base_visual_gate" file="i2rt_yam/assets/base_visual_gate.stl" />
+    <mesh name="camera_d405" file="i2rt_yam/assets/d405.stl" />
+    <mesh name="sms_roof_prism" vertex="-0.030 -0.020 -0.0125  0.030 -0.020 -0.0125  0.000 -0.020 0.0125  -0.030 0.020 -0.0125  0.030 0.020 -0.0125  0.000 0.020 0.0125" />
+    <texture type="skybox" builtin="gradient" rgb1="1.0 1.0 1.0" rgb2="0.98 0.98 0.98" width="512" height="3072" />
+    <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.55 0.55 0.55" rgb2="0.50 0.50 0.50" markrgb="0.6 0.6 0.6" width="300" height="300" />
+    <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.2" />
+    <texture name="number_seven_segment_0" type="2d" file="number_seven_segment_0.png" />
+    <texture name="number_seven_segment_1" type="2d" file="number_seven_segment_1.png" />
+    <texture name="number_seven_segment_2" type="2d" file="number_seven_segment_2.png" />
+    <texture name="number_seven_segment_3" type="2d" file="number_seven_segment_3.png" />
+    <texture name="number_seven_segment_4" type="2d" file="number_seven_segment_4.png" />
+    <texture name="number_seven_segment_5" type="2d" file="number_seven_segment_5.png" />
+    <texture name="number_seven_segment_6" type="2d" file="number_seven_segment_6.png" />
+    <texture name="number_seven_segment_7" type="2d" file="number_seven_segment_7.png" />
+    <texture name="number_seven_segment_8" type="2d" file="number_seven_segment_8.png" />
+    <texture name="number_seven_segment_9" type="2d" file="number_seven_segment_9.png" />
+    <texture name="number_seven_segment_10" type="2d" file="number_seven_segment_10.png" />
+    <texture name="number_seven_segment_11" type="2d" file="number_seven_segment_11.png" />
+    <texture name="number_seven_segment_12" type="2d" file="number_seven_segment_12.png" />
+    <texture name="number_seven_segment_13" type="2d" file="number_seven_segment_13.png" />
+    <texture name="number_seven_segment_14" type="2d" file="number_seven_segment_14.png" />
+    <texture name="number_seven_segment_15" type="2d" file="number_seven_segment_15.png" />
+    <texture name="number_bold_0" type="2d" file="number_bold_0.png" />
+    <texture name="number_bold_1" type="2d" file="number_bold_1.png" />
+    <texture name="number_bold_2" type="2d" file="number_bold_2.png" />
+    <texture name="number_bold_3" type="2d" file="number_bold_3.png" />
+    <texture name="number_bold_4" type="2d" file="number_bold_4.png" />
+    <texture name="number_bold_5" type="2d" file="number_bold_5.png" />
+    <texture name="number_bold_6" type="2d" file="number_bold_6.png" />
+    <texture name="number_bold_7" type="2d" file="number_bold_7.png" />
+    <texture name="number_bold_8" type="2d" file="number_bold_8.png" />
+    <texture name="number_bold_9" type="2d" file="number_bold_9.png" />
+    <texture name="number_bold_10" type="2d" file="number_bold_10.png" />
+    <texture name="number_bold_11" type="2d" file="number_bold_11.png" />
+    <texture name="number_bold_12" type="2d" file="number_bold_12.png" />
+    <texture name="number_bold_13" type="2d" file="number_bold_13.png" />
+    <texture name="number_bold_14" type="2d" file="number_bold_14.png" />
+    <texture name="number_bold_15" type="2d" file="number_bold_15.png" />
+    <texture name="number_regular_0" type="2d" file="number_regular_0.png" />
+    <texture name="number_regular_1" type="2d" file="number_regular_1.png" />
+    <texture name="number_regular_2" type="2d" file="number_regular_2.png" />
+    <texture name="number_regular_3" type="2d" file="number_regular_3.png" />
+    <texture name="number_regular_4" type="2d" file="number_regular_4.png" />
+    <texture name="number_regular_5" type="2d" file="number_regular_5.png" />
+    <texture name="number_regular_6" type="2d" file="number_regular_6.png" />
+    <texture name="number_regular_7" type="2d" file="number_regular_7.png" />
+    <texture name="number_regular_8" type="2d" file="number_regular_8.png" />
+    <texture name="number_regular_9" type="2d" file="number_regular_9.png" />
+    <texture name="number_regular_10" type="2d" file="number_regular_10.png" />
+    <texture name="number_regular_11" type="2d" file="number_regular_11.png" />
+    <texture name="number_regular_12" type="2d" file="number_regular_12.png" />
+    <texture name="number_regular_13" type="2d" file="number_regular_13.png" />
+    <texture name="number_regular_14" type="2d" file="number_regular_14.png" />
+    <texture name="number_regular_15" type="2d" file="number_regular_15.png" />
+    <texture name="number_compact_0" type="2d" file="number_compact_0.png" />
+    <texture name="number_compact_1" type="2d" file="number_compact_1.png" />
+    <texture name="number_compact_2" type="2d" file="number_compact_2.png" />
+    <texture name="number_compact_3" type="2d" file="number_compact_3.png" />
+    <texture name="number_compact_4" type="2d" file="number_compact_4.png" />
+    <texture name="number_compact_5" type="2d" file="number_compact_5.png" />
+    <texture name="number_compact_6" type="2d" file="number_compact_6.png" />
+    <texture name="number_compact_7" type="2d" file="number_compact_7.png" />
+    <texture name="number_compact_8" type="2d" file="number_compact_8.png" />
+    <texture name="number_compact_9" type="2d" file="number_compact_9.png" />
+    <texture name="number_compact_10" type="2d" file="number_compact_10.png" />
+    <texture name="number_compact_11" type="2d" file="number_compact_11.png" />
+    <texture name="number_compact_12" type="2d" file="number_compact_12.png" />
+    <texture name="number_compact_13" type="2d" file="number_compact_13.png" />
+    <texture name="number_compact_14" type="2d" file="number_compact_14.png" />
+    <texture name="number_compact_15" type="2d" file="number_compact_15.png" />
+    <texture name="number_rounded_0" type="2d" file="number_rounded_0.png" />
+    <texture name="number_rounded_1" type="2d" file="number_rounded_1.png" />
+    <texture name="number_rounded_2" type="2d" file="number_rounded_2.png" />
+    <texture name="number_rounded_3" type="2d" file="number_rounded_3.png" />
+    <texture name="number_rounded_4" type="2d" file="number_rounded_4.png" />
+    <texture name="number_rounded_5" type="2d" file="number_rounded_5.png" />
+    <texture name="number_rounded_6" type="2d" file="number_rounded_6.png" />
+    <texture name="number_rounded_7" type="2d" file="number_rounded_7.png" />
+    <texture name="number_rounded_8" type="2d" file="number_rounded_8.png" />
+    <texture name="number_rounded_9" type="2d" file="number_rounded_9.png" />
+    <texture name="number_rounded_10" type="2d" file="number_rounded_10.png" />
+    <texture name="number_rounded_11" type="2d" file="number_rounded_11.png" />
+    <texture name="number_rounded_12" type="2d" file="number_rounded_12.png" />
+    <texture name="number_rounded_13" type="2d" file="number_rounded_13.png" />
+    <texture name="number_rounded_14" type="2d" file="number_rounded_14.png" />
+    <texture name="number_rounded_15" type="2d" file="number_rounded_15.png" />
+    <texture name="number_stencil_0" type="2d" file="number_stencil_0.png" />
+    <texture name="number_stencil_1" type="2d" file="number_stencil_1.png" />
+    <texture name="number_stencil_2" type="2d" file="number_stencil_2.png" />
+    <texture name="number_stencil_3" type="2d" file="number_stencil_3.png" />
+    <texture name="number_stencil_4" type="2d" file="number_stencil_4.png" />
+    <texture name="number_stencil_5" type="2d" file="number_stencil_5.png" />
+    <texture name="number_stencil_6" type="2d" file="number_stencil_6.png" />
+    <texture name="number_stencil_7" type="2d" file="number_stencil_7.png" />
+    <texture name="number_stencil_8" type="2d" file="number_stencil_8.png" />
+    <texture name="number_stencil_9" type="2d" file="number_stencil_9.png" />
+    <texture name="number_stencil_10" type="2d" file="number_stencil_10.png" />
+    <texture name="number_stencil_11" type="2d" file="number_stencil_11.png" />
+    <texture name="number_stencil_12" type="2d" file="number_stencil_12.png" />
+    <texture name="number_stencil_13" type="2d" file="number_stencil_13.png" />
+    <texture name="number_stencil_14" type="2d" file="number_stencil_14.png" />
+    <texture name="number_stencil_15" type="2d" file="number_stencil_15.png" />
+    <texture name="number_outline_0" type="2d" file="number_outline_0.png" />
+    <texture name="number_outline_1" type="2d" file="number_outline_1.png" />
+    <texture name="number_outline_2" type="2d" file="number_outline_2.png" />
+    <texture name="number_outline_3" type="2d" file="number_outline_3.png" />
+    <texture name="number_outline_4" type="2d" file="number_outline_4.png" />
+    <texture name="number_outline_5" type="2d" file="number_outline_5.png" />
+    <texture name="number_outline_6" type="2d" file="number_outline_6.png" />
+    <texture name="number_outline_7" type="2d" file="number_outline_7.png" />
+    <texture name="number_outline_8" type="2d" file="number_outline_8.png" />
+    <texture name="number_outline_9" type="2d" file="number_outline_9.png" />
+    <texture name="number_outline_10" type="2d" file="number_outline_10.png" />
+    <texture name="number_outline_11" type="2d" file="number_outline_11.png" />
+    <texture name="number_outline_12" type="2d" file="number_outline_12.png" />
+    <texture name="number_outline_13" type="2d" file="number_outline_13.png" />
+    <texture name="number_outline_14" type="2d" file="number_outline_14.png" />
+    <texture name="number_outline_15" type="2d" file="number_outline_15.png" />
+    <texture name="number_dot_matrix_0" type="2d" file="number_dot_matrix_0.png" />
+    <texture name="number_dot_matrix_1" type="2d" file="number_dot_matrix_1.png" />
+    <texture name="number_dot_matrix_2" type="2d" file="number_dot_matrix_2.png" />
+    <texture name="number_dot_matrix_3" type="2d" file="number_dot_matrix_3.png" />
+    <texture name="number_dot_matrix_4" type="2d" file="number_dot_matrix_4.png" />
+    <texture name="number_dot_matrix_5" type="2d" file="number_dot_matrix_5.png" />
+    <texture name="number_dot_matrix_6" type="2d" file="number_dot_matrix_6.png" />
+    <texture name="number_dot_matrix_7" type="2d" file="number_dot_matrix_7.png" />
+    <texture name="number_dot_matrix_8" type="2d" file="number_dot_matrix_8.png" />
+    <texture name="number_dot_matrix_9" type="2d" file="number_dot_matrix_9.png" />
+    <texture name="number_dot_matrix_10" type="2d" file="number_dot_matrix_10.png" />
+    <texture name="number_dot_matrix_11" type="2d" file="number_dot_matrix_11.png" />
+    <texture name="number_dot_matrix_12" type="2d" file="number_dot_matrix_12.png" />
+    <texture name="number_dot_matrix_13" type="2d" file="number_dot_matrix_13.png" />
+    <texture name="number_dot_matrix_14" type="2d" file="number_dot_matrix_14.png" />
+    <texture name="number_dot_matrix_15" type="2d" file="number_dot_matrix_15.png" />
+    <texture name="number_slab_0" type="2d" file="number_slab_0.png" />
+    <texture name="number_slab_1" type="2d" file="number_slab_1.png" />
+    <texture name="number_slab_2" type="2d" file="number_slab_2.png" />
+    <texture name="number_slab_3" type="2d" file="number_slab_3.png" />
+    <texture name="number_slab_4" type="2d" file="number_slab_4.png" />
+    <texture name="number_slab_5" type="2d" file="number_slab_5.png" />
+    <texture name="number_slab_6" type="2d" file="number_slab_6.png" />
+    <texture name="number_slab_7" type="2d" file="number_slab_7.png" />
+    <texture name="number_slab_8" type="2d" file="number_slab_8.png" />
+    <texture name="number_slab_9" type="2d" file="number_slab_9.png" />
+    <texture name="number_slab_10" type="2d" file="number_slab_10.png" />
+    <texture name="number_slab_11" type="2d" file="number_slab_11.png" />
+    <texture name="number_slab_12" type="2d" file="number_slab_12.png" />
+    <texture name="number_slab_13" type="2d" file="number_slab_13.png" />
+    <texture name="number_slab_14" type="2d" file="number_slab_14.png" />
+    <texture name="number_slab_15" type="2d" file="number_slab_15.png" />
+    <texture name="number_handwritten_0" type="2d" file="number_handwritten_0.png" />
+    <texture name="number_handwritten_1" type="2d" file="number_handwritten_1.png" />
+    <texture name="number_handwritten_2" type="2d" file="number_handwritten_2.png" />
+    <texture name="number_handwritten_3" type="2d" file="number_handwritten_3.png" />
+    <texture name="number_handwritten_4" type="2d" file="number_handwritten_4.png" />
+    <texture name="number_handwritten_5" type="2d" file="number_handwritten_5.png" />
+    <texture name="number_handwritten_6" type="2d" file="number_handwritten_6.png" />
+    <texture name="number_handwritten_7" type="2d" file="number_handwritten_7.png" />
+    <texture name="number_handwritten_8" type="2d" file="number_handwritten_8.png" />
+    <texture name="number_handwritten_9" type="2d" file="number_handwritten_9.png" />
+    <texture name="number_handwritten_10" type="2d" file="number_handwritten_10.png" />
+    <texture name="number_handwritten_11" type="2d" file="number_handwritten_11.png" />
+    <texture name="number_handwritten_12" type="2d" file="number_handwritten_12.png" />
+    <texture name="number_handwritten_13" type="2d" file="number_handwritten_13.png" />
+    <texture name="number_handwritten_14" type="2d" file="number_handwritten_14.png" />
+    <texture name="number_handwritten_15" type="2d" file="number_handwritten_15.png" />
+    <texture name="number_spelling_cube_0" type="2d" file="number_spelling_cube_0.png" />
+    <texture name="number_spelling_cube_1" type="2d" file="number_spelling_cube_1.png" />
+    <texture name="number_spelling_cube_2" type="2d" file="number_spelling_cube_2.png" />
+    <texture name="number_spelling_cube_3" type="2d" file="number_spelling_cube_3.png" />
+    <texture name="number_spelling_cube_4" type="2d" file="number_spelling_cube_4.png" />
+    <texture name="number_spelling_cube_5" type="2d" file="number_spelling_cube_5.png" />
+    <texture name="number_spelling_cube_6" type="2d" file="number_spelling_cube_6.png" />
+    <texture name="number_spelling_cube_7" type="2d" file="number_spelling_cube_7.png" />
+    <texture name="number_spelling_cube_8" type="2d" file="number_spelling_cube_8.png" />
+    <texture name="number_spelling_cube_9" type="2d" file="number_spelling_cube_9.png" />
+    <texture name="number_spelling_cube_10" type="2d" file="number_spelling_cube_10.png" />
+    <texture name="number_spelling_cube_11" type="2d" file="number_spelling_cube_11.png" />
+    <texture name="number_spelling_cube_12" type="2d" file="number_spelling_cube_12.png" />
+    <texture name="number_spelling_cube_13" type="2d" file="number_spelling_cube_13.png" />
+    <texture name="number_spelling_cube_14" type="2d" file="number_spelling_cube_14.png" />
+    <texture name="number_spelling_cube_15" type="2d" file="number_spelling_cube_15.png" />
+    <material name="equation_pad_material" rgba=".87 .74 .53 1" specular=".1" shininess=".1" />
+    <material name="equation_rim_material" rgba=".68 .52 .33 1" specular=".1" shininess=".1" />
+    <material name="equation_0_material" rgba=".8 .8 .8 1" />
+    <mesh name="equation_0_face_mesh" inertia="shell" vertex="-0.0165 0.0165 0 -0.0165 -0.0165 0 0.0165 -0.0165 0 0.0165 0.0165 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="equation_0_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="equation_1_material" rgba=".8 .8 .8 1" />
+    <mesh name="equation_1_face_mesh" inertia="shell" vertex="-0.0195 0.0195 0 -0.0195 -0.0195 0 0.0195 -0.0195 0 0.0195 0.0195 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="equation_1_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="equation_2_material" rgba=".8 .8 .8 1" />
+    <mesh name="equation_2_face_mesh" inertia="shell" vertex="-0.018 0.018 0 -0.018 -0.018 0 0.018 -0.018 0 0.018 0.018 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="equation_2_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="equation_3_material" rgba=".8 .8 .8 1" />
+    <mesh name="equation_3_face_mesh" inertia="shell" vertex="-0.021 0.021 0 -0.021 -0.021 0 0.021 -0.021 0 0.021 0.021 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="equation_3_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="equation_4_material" rgba=".8 .8 .8 1" />
+    <mesh name="equation_4_face_mesh" inertia="shell" vertex="-0.015 0.015 0 -0.015 -0.015 0 0.015 -0.015 0 0.015 0.015 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="equation_4_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_0_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_0_face_mesh" inertia="shell" vertex="-0.015 0.015 0 -0.015 -0.015 0 0.015 -0.015 0 0.015 0.015 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_0_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_1_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_1_face_mesh" inertia="shell" vertex="-0.0195 0.0195 0 -0.0195 -0.0195 0 0.0195 -0.0195 0 0.0195 0.0195 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_1_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_2_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_2_face_mesh" inertia="shell" vertex="-0.018 0.018 0 -0.018 -0.018 0 0.018 -0.018 0 0.018 0.018 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_2_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_3_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_3_face_mesh" inertia="shell" vertex="-0.0165 0.0165 0 -0.0165 -0.0165 0 0.0165 -0.0165 0 0.0165 0.0165 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_3_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_4_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_4_face_mesh" inertia="shell" vertex="-0.021 0.021 0 -0.021 -0.021 0 0.021 -0.021 0 0.021 0.021 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_4_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_5_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_5_face_mesh" inertia="shell" vertex="-0.016 0.016 0 -0.016 -0.016 0 0.016 -0.016 0 0.016 0.016 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_5_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_6_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_6_face_mesh" inertia="shell" vertex="-0.02 0.02 0 -0.02 -0.02 0 0.02 -0.02 0 0.02 0.02 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_6_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+    <material name="token_7_material" rgba=".8 .8 .8 1" />
+    <mesh name="token_7_face_mesh" inertia="shell" vertex="-0.018 0.018 0 -0.018 -0.018 0 0.018 -0.018 0 0.018 0.018 0" face="0 1 2 0 2 3" texcoord="0 0 1 0 1 1 0 1" />
+    <material name="token_7_glyph_material" texture="number_seven_segment_15" rgba="1 1 1 1" specular="0" shininess="0" />
+  </asset>
+  <worldbody>
+    <light pos="0 0 1.5" dir="0 0 -1" directional="true" diffuse="0.30 0.30 0.30" specular="0.05 0.05 0.05" />
+    <geom name="floor" size="0 0 0.05" type="plane" contype="0" conaffinity="0" rgba="0.95 0.93 0.96 1" />
+    <geom name="floor_collision" size="0 0 0.05" type="plane" group="3" rgba="0 0 0 0" />
+    <geom type="mesh" contype="0" conaffinity="0" group="2" density="0" rgba="0.85 0.85 0.85 1" mesh="base_visual_gate" />
+    <geom size="0.2975 0.65 0.375" pos="0 0 0.375" type="box" group="3" rgba="1 0 0 0.0" />
+    <body name="gate_collision" pos="0 0 0.75">
+      <geom size="0.015 0.015 0.45" pos="0 0.575 0.45" type="box" group="3" rgba="1 0 0 0.0" />
+      <geom size="0.015 0.015 0.45" pos="0 -0.575 0.45" type="box" group="3" rgba="1 0 0 0.0" />
+      <geom size="0.015 0.015 0.59" pos="0 0 0.915" quat="0.707107 0.707107 0 0" type="box" group="3" rgba="1 0 0 0.0" />
+      <body name="top_bar_center" pos="0 0 0.915">
+        <body name="top_camera_d405" pos="0.08600512 -0.009 0.03932053" quat="0.183012 0.683013 0.683013 0.183012">
+          <geom type="mesh" contype="0" conaffinity="0" group="2" density="0.001" mass="0.001" rgba="0.22 0.22 0.24 1" mesh="camera_d405" />
+          <body name="top_camera_frame" pos="0.009 0 0" quat="0 0 0 1">
+            <camera name="top" pos="0 0 0" quat="0 1 0 0" fovy="58" />
+          </body>
+        </body>
+      </body>
+    </body>
+    <geom name="back_wall" type="box" size="0.005 0.65 1.0" pos="0.9 0 1.0" group="2" contype="0" conaffinity="0" rgba="0.95 0.93 0.96 1" />
+    <geom name="back_wall_collision" type="box" size="0.005 0.65 1.0" pos="0.9 0 1.0" group="3" rgba="0 0 0 0" />
+    <geom name="left_wall" type="box" size="0.45 0.005 1.0" pos="0.45 0.65 1.0" group="2" contype="0" conaffinity="0" rgba="0.95 0.93 0.96 1" />
+    <geom name="left_wall_collision" type="box" size="0.45 0.005 1.0" pos="0.45 0.65 1.0" group="3" rgba="0 0 0 0" />
+    <geom name="right_wall" type="box" size="0.45 0.005 1.0" pos="0.45 -0.65 1.0" group="2" contype="0" conaffinity="0" rgba="0.95 0.93 0.96 1" />
+    <geom name="right_wall_collision" type="box" size="0.45 0.005 1.0" pos="0.45 -0.65 1.0" group="3" rgba="0 0 0 0" />
+    <body name="overhead_camera" pos="0.55 0.0 1.6">
+      <camera name="overhead" pos="0 0 0" quat="0.707 0 0 -0.707" fovy="60" />
+    </body>
+    <body name="left_side_camera" pos="0.5 0.55 1.05" euler="-1.3 0 3.14159">
+      <camera name="left_side" pos="0 0 0" fovy="70" />
+    </body>
+    <body name="right_side_camera" pos="0.5 -0.55 1.05" euler="1.3 0 0">
+      <camera name="right_side" pos="0 0 0" fovy="70" />
+    </body>
+    <body name="play_table">
+      <geom size="0.2975 0.65 0.005" pos="0.6 0 0.7448" type="box" group="2" contype="0" conaffinity="0" rgba=".17 .08 .05 1" />
+      <geom type="box" size="0.0419 0.1994 .0001" pos="0.345 -0.45 .7499" rgba=".38 .19 .11 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.4494 .0001" pos="0.345 0.2 .7499" rgba=".32 .16 .09 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.3994 .0001" pos="0.43 -0.25 .7499" rgba=".35 .18 .1 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.2494 .0001" pos="0.43 0.4 .7499" rgba=".3 .15 .08 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.2994 .0001" pos="0.515 -0.35 .7499" rgba=".4 .21 .12 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.3494 .0001" pos="0.515 0.3 .7499" rgba=".38 .19 .11 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.4994 .0001" pos="0.6 -0.15 .7499" rgba=".32 .16 .09 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.1494 .0001" pos="0.6 0.5 .7499" rgba=".35 .18 .1 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.1244 .0001" pos="0.685 -0.525 .7499" rgba=".3 .15 .08 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.5244 .0001" pos="0.685 0.125 .7499" rgba=".4 .21 .12 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.3494 .0001" pos="0.77 -0.3 .7499" rgba=".38 .19 .11 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.2994 .0001" pos="0.77 0.35 .7499" rgba=".32 .16 .09 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.4494 .0001" pos="0.855 -0.2 .7499" rgba=".35 .18 .1 1" group="2" contype="0" conaffinity="0" />
+      <geom type="box" size="0.0419 0.1994 .0001" pos="0.855 0.45 .7499" rgba=".3 .15 .08 1" group="2" contype="0" conaffinity="0" />
+    </body>
+    <geom name="table_plane" type="plane" size="0.2975 0.65 0.01" pos="0.6 0 0.75" rgba="0 0 0 0" group="3" />
+    <body name="left_arm" pos="0.2525 0.31 0.76" childclass="yam">
+      <geom class="visual" pos="0 0 -0.0006" quat="1 0 0 1" mesh="model2" />
+      <geom class="collision" size="0.033 0.01" pos="0.0 0.0 0.026" quat="1 0 0 0" />
+      <body name="left_link_1" pos="0 0 0.0631" quat="1 0 0 1">
+        <inertial pos="-0.00192861 -0.00795735 0.0208176" quat="0.297851 0.642634 0.360045 0.607185" mass="0.12415" diaginertia="0.000180751 0.000145532 5.89179e-05" />
+        <joint name="left_joint1" range="-2.61799 3.05433" class="dm4340" />
+        <geom class="visual" pos="5.26159e-07 2.34355e-07 -0.0632" quat="1 0 0 0" mesh="model2__2" />
+        <body name="left_link_2" pos="2.5e-05 -0.02 0.0409" quat="1 1 1 1" gravcomp="1">
+          <inertial pos="0.132008 2.10599e-06 0.000293073" quat="1 1 1 1" mass="1.24434" diaginertia="0.0121902 0.0121318 0.000683304" />
+          <joint name="left_joint2" range="0 3.66519" class="dm4340" />
+          <geom class="visual" pos="0.0199992 -0.1041 -2.44738e-05" quat="1 -1 -1 -1" mesh="model2__3" />
+          <geom class="visual" pos="0.0199992 -0.1041 -2.44738e-05" quat="1 -1 -1 -1" mesh="model2__4" />
+          <geom class="visual" pos="0.0199992 -0.1041 -2.44738e-05" quat="1 -1 -1 -1" mesh="model2__5" material="white" />
+          <geom class="collision" size="0.032 0.11" pos="0.13 0 0" quat="1 0 1 0" />
+          <geom class="collision" size="0.033 0.02" pos="0 0.0 0" quat="1 0 0 0" />
+          <geom class="collision" size="0.033 0.025" pos="0.265 0 0" quat="1 0 0 0" />
+          <body name="left_link_3" pos="0.264 0 0" quat="0 1 0 0" gravcomp="1">
+            <inertial pos="-0.121816 -0.054846 -0.000111108" quat="1 1 1 1" mass="0.853698" diaginertia="0.00699732 0.00696112 0.000788244" />
+            <joint name="left_joint3" range="0 3.66519" class="dm4340" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__6" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__7" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__8" material="white" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__9" />
+            <geom class="collision" size="0.034 0.12" pos="-0.14 -0.06 0.0" quat="1 0 1 0" />
+            <geom class="collision" size="0.034 0.015" pos="-0.24 -0.06 0.0" quat="1 0 0 0" />
+            <body name="left_link_4" pos="-0.245 -0.06 0" quat="1 0 0 0" gravcomp="1">
+              <inertial pos="-0.0769778 -0.0527104 0.000154878" quat="0.667 0.667 -0.236 -0.236" mass="0.463511" diaginertia="0.000791532 0.000744733 0.000282116" />
+              <joint name="left_joint4" range="-1.5708 1.5708" class="dm4310" />
+              <geom class="visual" pos="0.00100023 0.164101 2.44738e-05" quat="1 1 1 -1" mesh="model2__10" />
+              <geom class="collision" size="0.03 0.015" pos="-0.073 -0.06 0.0" quat="1 1 0 0" />
+              <body name="left_link_5" pos="-0.074 -0.0395 2.5e-05" quat="1 -1 1 1" gravcomp="1">
+                <inertial pos="3.64861e-05 0.00025665 0.0353526" quat="1 0 0 0" mass="0.350962" diaginertia="0.000197802 0.0001775 0.000147402" />
+                <joint name="left_joint5" range="-1.5708 1.5708" class="dm4310" />
+                <geom class="visual" pos="0 -0.0749971 0.203601" quat="1.32679e-06 1 0 0" mesh="model2__11" />
+                <geom class="collision" size="0.030 0.015" pos="0 0.025 0.0395" quat="1 1 0 0" />
+                <body name="left_link_6" pos="0 0.0353 0.0395" quat="1 -1 0 0" gravcomp="1">
+                  <inertial pos="-0.000217767 7.37059e-05 0.0270545" quat="1 1 0 0" mass="0.367476" diaginertia="0.000265958 0.000242686 0.000227409" />
+                  <joint name="left_joint6" range="-2.0944 2.0944" class="dm4310" />
+                  <geom class="visual" pos="0 -0.164101 -0.110597" quat="1 -1 0 0" mesh="model2__12" />
+                  <geom class="visual" pos="0 -0.164101 -0.110597" quat="1 -1 0 0" mesh="model2__13" />
+                  <geom class="collision" size="0.01 0.035" pos="0 0.039 0.052" quat="1 0 1 0" />
+                  <geom class="collision" size="0.030 0.005" pos="0 0.0 0.03" quat="1 0 0 1" />
+                  <geom class="collision" size="0.01 0.035" pos="0 -0.039 0.052" quat="1 0 1 0" />
+                  <site name="left_tcp_site" pos="0 0 0" quat="1 0 0 -1" size="0.005" rgba="1 0 0 1" group="4" />
+                  <site name="left_grasp_site" pos="0 0 0.1347" quat="1 0 0 -1" size="0.005" rgba="0 1 0 1" group="4" />
+                  <body name="left_camera_d405" pos="-0.0107 0.095 0.062" quat="0.906 0.423 0 0">
+                    <geom type="mesh" contype="0" conaffinity="0" group="2" density="0.001" mass="0.001" rgba="0.22 0.22 0.24 1" mesh="camera_d405" />
+                    <geom name="left_cam_col" type="sphere" size="0.02" pos="0 0 0" group="3" rgba="0.1 0.4 1 0.3" mass="0.001" />
+                    <body name="left_camera_frame" pos="0.009 0 0" quat="0 0 0 1">
+                      <camera name="left" pos="0 0 0" quat="0 1 0 0" fovy="58" />
+                    </body>
+                  </body>
+                  <body name="left_link_left_finger" pos="-0.037 0.0392 0.0605" quat="1 0 1 0" gravcomp="1">
+                    <inertial pos="-0.0192995 -0.0365902 0.039774" quat="0.757351 0.568898 -0.3199 0.0" mass="0.118" diaginertia="0.000159084 0.000154909 4.63655e-05" />
+                    <joint class="finger" name="left_left_finger" range="-0.00205 0.0475" />
+                    <geom class="visual" pos="0.171097 -0.203301 0.037" quat="1 -1 -1 -1" mesh="model2__14" />
+                    <geom class="visual" pos="0.171097 -0.203301 0.037" quat="1 -1 -1 -1" mesh="model2__15" />
+                    <body name="left_lf_rot" quat="1 -1 -1 1" pos="0.0 -0.0392 0.037" gravcomp="1">
+                      <geom class="collision" size="0.01 0.03" pos="0.0 -0.02 0.012" quat="1 0 1 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <geom class="collision" size="0.01 0.02" pos="-0.02 -0.01 0.032" quat="1 0 2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <body name="left_lf_down" quat="1 0 0 0" pos="-0.044 0.0 0.0" gravcomp="1">
+                        <geom class="collision" size="0.01 0.01" pos="0.0 -0.020 0.012" quat="1 -0.1 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="-0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.04" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="0 -0.0024 0.046" quat="1 0 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.039" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="0.027 -0.0024 0.053" quat="1 0 2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.06" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.06" />
+                      </body>
+                    </body>
+                  </body>
+                  <body name="left_link_right_finger" pos="0.037 -0.0392 0.0605" quat="1 0 1 0" gravcomp="1">
+                    <inertial pos="-0.0192995 0.0365902 -0.039774" quat="-0.757351 0.568898 -0.3199 0" mass="0.118" diaginertia="0.000159084 0.000154909 4.63655e-05" />
+                    <joint class="finger" name="left_right_finger" range="-0.0475 0.00205" />
+                    <geom class="visual" pos="0.171097 -0.124901 -0.037" quat="1 -1 -1 -1" mesh="model2__16" />
+                    <geom class="visual" pos="0.171097 -0.124901 -0.037" quat="1 -1 -1 -1" mesh="model2__17" />
+                    <body name="left_rf_rot" quat="1 1 -1 -1" pos="0.0 0.0392 -0.037" gravcomp="1">
+                      <geom class="collision" size="0.01 0.03" pos="0.0 -0.02 0.012" quat="1 0 1 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <geom class="collision" size="0.01 0.02" pos="0.02 -0.01 0.032" quat="1 0 -2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <body name="left_rf_down" quat="1 0 0 0" pos="0.044 0.0 0.0" gravcomp="1">
+                        <geom class="collision" size="0.01 0.01" pos="0.0 -0.020 0.012" quat="1 -0.1 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="-0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.04" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="0 -0.0024 0.046" quat="1 0 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.039" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="-0.027 -0.0024 0.053" quat="1 0 -2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.06" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.06" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="right_arm" pos="0.2525 -0.31 0.76" childclass="yam">
+      <geom class="visual" pos="0 0 -0.0006" quat="1 0 0 1" mesh="model2" />
+      <geom class="collision" size="0.033 0.01" pos="0.0 0.0 0.026" quat="1 0 0 0" />
+      <body name="right_link_1" pos="0 0 0.0631" quat="1 0 0 1">
+        <inertial pos="-0.00192861 -0.00795735 0.0208176" quat="0.297851 0.642634 0.360045 0.607185" mass="0.12415" diaginertia="0.000180751 0.000145532 5.89179e-05" />
+        <joint name="right_joint1" range="-2.61799 3.05433" class="dm4340" />
+        <geom class="visual" pos="5.26159e-07 2.34355e-07 -0.0632" quat="1 0 0 0" mesh="model2__2" />
+        <body name="right_link_2" pos="2.5e-05 -0.02 0.0409" quat="1 1 1 1" gravcomp="1">
+          <inertial pos="0.132008 2.10599e-06 0.000293073" quat="1 1 1 1" mass="1.24434" diaginertia="0.0121902 0.0121318 0.000683304" />
+          <joint name="right_joint2" range="0 3.66519" class="dm4340" />
+          <geom class="visual" pos="0.0199992 -0.1041 -2.44738e-05" quat="1 -1 -1 -1" mesh="model2__3" />
+          <geom class="visual" pos="0.0199992 -0.1041 -2.44738e-05" quat="1 -1 -1 -1" mesh="model2__4" />
+          <geom class="visual" pos="0.0199992 -0.1041 -2.44738e-05" quat="1 -1 -1 -1" mesh="model2__5" material="white" />
+          <geom class="collision" size="0.032 0.11" pos="0.13 0 0" quat="1 0 1 0" />
+          <geom class="collision" size="0.033 0.02" pos="0 0.0 0" quat="1 0 0 0" />
+          <geom class="collision" size="0.033 0.025" pos="0.265 0 0" quat="1 0 0 0" />
+          <body name="right_link_3" pos="0.264 0 0" quat="0 1 0 0" gravcomp="1">
+            <inertial pos="-0.121816 -0.054846 -0.000111108" quat="1 1 1 1" mass="0.853698" diaginertia="0.00699732 0.00696112 0.000788244" />
+            <joint name="right_joint3" range="0 3.66519" class="dm4340" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__6" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__7" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__8" material="white" />
+            <geom class="visual" pos="-0.244001 0.104101 2.44738e-05" quat="1 1 1 -1" mesh="model2__9" />
+            <geom class="collision" size="0.034 0.12" pos="-0.14 -0.06 0.0" quat="1 0 1 0" />
+            <geom class="collision" size="0.034 0.015" pos="-0.24 -0.06 0.0" quat="1 0 0 0" />
+            <body name="right_link_4" pos="-0.245 -0.06 0" quat="1 0 0 0" gravcomp="1">
+              <inertial pos="-0.0769778 -0.0527104 0.000154878" quat="0.667 0.667 -0.236 -0.236" mass="0.463511" diaginertia="0.000791532 0.000744733 0.000282116" />
+              <joint name="right_joint4" range="-1.5708 1.5708" class="dm4310" />
+              <geom class="visual" pos="0.00100023 0.164101 2.44738e-05" quat="1 1 1 -1" mesh="model2__10" />
+              <geom class="collision" size="0.03 0.015" pos="-0.073 -0.06 0.0" quat="1 1 0 0" />
+              <body name="right_link_5" pos="-0.074 -0.0395 2.5e-05" quat="1 -1 1 1" gravcomp="1">
+                <inertial pos="3.64861e-05 0.00025665 0.0353526" quat="1 0 0 0" mass="0.350962" diaginertia="0.000197802 0.0001775 0.000147402" />
+                <joint name="right_joint5" range="-1.5708 1.5708" class="dm4310" />
+                <geom class="visual" pos="0 -0.0749971 0.203601" quat="1.32679e-06 1 0 0" mesh="model2__11" />
+                <geom class="collision" size="0.030 0.015" pos="0 0.025 0.0395" quat="1 1 0 0" />
+                <body name="right_link_6" pos="0 0.0353 0.0395" quat="1 -1 0 0" gravcomp="1">
+                  <inertial pos="-0.000217767 7.37059e-05 0.0270545" quat="1 1 0 0" mass="0.367476" diaginertia="0.000265958 0.000242686 0.000227409" />
+                  <joint name="right_joint6" range="-2.0944 2.0944" class="dm4310" />
+                  <geom class="visual" pos="0 -0.164101 -0.110597" quat="1 -1 0 0" mesh="model2__12" />
+                  <geom class="visual" pos="0 -0.164101 -0.110597" quat="1 -1 0 0" mesh="model2__13" />
+                  <geom class="collision" size="0.01 0.035" pos="0 0.039 0.052" quat="1 0 1 0" />
+                  <geom class="collision" size="0.030 0.005" pos="0 0.0 0.03" quat="1 0 0 1" />
+                  <geom class="collision" size="0.01 0.035" pos="0 -0.039 0.052" quat="1 0 1 0" />
+                  <site name="right_tcp_site" pos="0 0 0" quat="1 0 0 -1" size="0.005" rgba="1 0 0 1" group="4" />
+                  <site name="right_grasp_site" pos="0 0 0.1347" quat="1 0 0 -1" size="0.005" rgba="0 1 0 1" group="4" />
+                  <body name="right_camera_d405" pos="-0.0107 0.095 0.062" quat="0.906 0.423 0 0">
+                    <geom type="mesh" contype="0" conaffinity="0" group="2" density="0.001" mass="0.001" rgba="0.22 0.22 0.24 1" mesh="camera_d405" />
+                    <geom name="right_cam_col" type="sphere" size="0.02" pos="0 0 0" group="3" rgba="0.1 0.4 1 0.3" mass="0.001" />
+                    <body name="right_camera_frame" pos="0.009 0 0" quat="0 0 0 1">
+                      <camera name="right" pos="0 0 0" quat="0 1 0 0" fovy="58" />
+                    </body>
+                  </body>
+                  <body name="right_link_left_finger" pos="-0.037 0.0392 0.0605" quat="1 0 1 0" gravcomp="1">
+                    <inertial pos="-0.0192995 -0.0365902 0.039774" quat="0.757351 0.568898 -0.3199 0.0" mass="0.118" diaginertia="0.000159084 0.000154909 4.63655e-05" />
+                    <joint class="finger" name="right_left_finger" range="-0.00205 0.0475" />
+                    <geom class="visual" pos="0.171097 -0.203301 0.037" quat="1 -1 -1 -1" mesh="model2__14" />
+                    <geom class="visual" pos="0.171097 -0.203301 0.037" quat="1 -1 -1 -1" mesh="model2__15" />
+                    <body name="right_lf_rot" quat="1 -1 -1 1" pos="0.0 -0.0392 0.037" gravcomp="1">
+                      <geom class="collision" size="0.01 0.03" pos="0.0 -0.02 0.012" quat="1 0 1 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <geom class="collision" size="0.01 0.02" pos="-0.02 -0.01 0.032" quat="1 0 2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <body name="right_lf_down" quat="1 0 0 0" pos="-0.044 0.0 0.0" gravcomp="1">
+                        <geom class="collision" size="0.01 0.01" pos="0.0 -0.020 0.012" quat="1 -0.1 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="-0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.04" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="0 -0.0024 0.046" quat="1 0 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.039" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="0.027 -0.0024 0.053" quat="1 0 2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.06" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.06" />
+                      </body>
+                    </body>
+                  </body>
+                  <body name="right_link_right_finger" pos="0.037 -0.0392 0.0605" quat="1 0 1 0" gravcomp="1">
+                    <inertial pos="-0.0192995 0.0365902 -0.039774" quat="-0.757351 0.568898 -0.3199 0" mass="0.118" diaginertia="0.000159084 0.000154909 4.63655e-05" />
+                    <joint class="finger" name="right_right_finger" range="-0.0475 0.00205" />
+                    <geom class="visual" pos="0.171097 -0.124901 -0.037" quat="1 -1 -1 -1" mesh="model2__16" />
+                    <geom class="visual" pos="0.171097 -0.124901 -0.037" quat="1 -1 -1 -1" mesh="model2__17" />
+                    <body name="right_rf_rot" quat="1 1 -1 -1" pos="0.0 0.0392 -0.037" gravcomp="1">
+                      <geom class="collision" size="0.01 0.03" pos="0.0 -0.02 0.012" quat="1 0 1 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <geom class="collision" size="0.01 0.02" pos="0.02 -0.01 0.032" quat="1 0 -2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                      <body name="right_rf_down" quat="1 0 0 0" pos="0.044 0.0 0.0" gravcomp="1">
+                        <geom class="collision" size="0.01 0.01" pos="0.0 -0.020 0.012" quat="1 -0.1 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" size="0.003 0.022" pos="-0.005 -0.014 0.04" quat="1 -0.2 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.04" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="0 -0.0024 0.046" quat="1 0 0 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="collision" type="box" size="0.006 0.002 0.039" friction="4.0 0.1 0.01" priority="2" solref="0.004 1" solimp="0.998 0.998 0.001" pos="-0.027 -0.0024 0.053" quat="1 0 -2.5 0" rgba="0.381493 0.492734 0.780446 1" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.078" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.07" />
+                        <geom class="sphere_collision" pos="0.003  -0.0004 0.06" />
+                        <geom class="sphere_collision" pos="-0.003 -0.0004 0.06" />
+                      </body>
+                    </body>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="puzzle_board" pos=".53 0 .754">
+      <body name="equation_row" pos="0.08 0 0">
+        <body name="equation_slot_0" pos="0 0.17 0">
+          <geom type="cylinder" size=".037 .0038" material="equation_rim_material" contype="0" conaffinity="0" mass="0" />
+          <geom type="cylinder" size=".033 .004" material="equation_pad_material" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_slot_1" pos="0 0.085 0">
+          <geom type="cylinder" size=".037 .0038" material="equation_rim_material" contype="0" conaffinity="0" mass="0" />
+          <geom type="cylinder" size=".033 .004" material="equation_pad_material" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_slot_2" pos="0 0.0 0">
+          <geom type="cylinder" size=".037 .0038" material="equation_rim_material" contype="0" conaffinity="0" mass="0" />
+          <geom type="cylinder" size=".033 .004" material="equation_pad_material" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_slot_3" pos="0 -0.085 0">
+          <geom type="cylinder" size=".037 .0038" material="equation_rim_material" contype="0" conaffinity="0" mass="0" />
+          <geom type="cylinder" size=".033 .004" material="equation_pad_material" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_slot_4" pos="0 -0.17 0">
+          <geom type="cylinder" size=".037 .0038" material="equation_rim_material" contype="0" conaffinity="0" mass="0" />
+          <geom type="cylinder" size=".033 .004" material="equation_pad_material" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_piece_0" pos="0 0.17 -2.0">
+          <geom type="box" size="0.0165 0.0165 .018" material="equation_0_material" />
+          <geom name="equation_0_face" type="mesh" mesh="equation_0_face_mesh" material="equation_0_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_piece_1" pos="0 0.085 0.022">
+          <geom type="box" size="0.0195 0.0195 .018" material="equation_1_material" />
+          <geom name="equation_1_face" type="mesh" mesh="equation_1_face_mesh" material="equation_1_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_piece_2" pos="0 0.0 0.022">
+          <geom type="box" size="0.018 0.018 .018" material="equation_2_material" />
+          <geom name="equation_2_face" type="mesh" mesh="equation_2_face_mesh" material="equation_2_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_piece_3" pos="0 -0.085 0.022">
+          <geom type="box" size="0.021 0.021 .018" material="equation_3_material" />
+          <geom name="equation_3_face" type="mesh" mesh="equation_3_face_mesh" material="equation_3_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="equation_piece_4" pos="0 -0.17 0.022">
+          <geom type="box" size="0.015 0.015 .018" material="equation_4_material" />
+          <geom name="equation_4_face" type="mesh" mesh="equation_4_face_mesh" material="equation_4_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+        </body>
+        <body name="puzzle_answer" pos="0 0.17 0">
+          <geom name="puzzle_board_geom" type="box" size=".026 .026 .004" rgba="0 0 0 0" group="3" />
+          <site name="puzzle_cell_0" pos="0 0 .022" size=".002" rgba="0 0 0 0" />
+        </body>
+      </body>
+    </body>
+    <body name="puzzle_token_0" pos="0.45 0.28 .768">
+      <freejoint name="puzzle_token_0_joint" />
+      <geom type="box" size="0.015 0.015 .018" material="token_0_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_0_face" type="mesh" mesh="token_0_face_mesh" material="token_0_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="puzzle_token_1" pos="0.45 0.2 .768">
+      <freejoint name="puzzle_token_1_joint" />
+      <geom type="box" size="0.0195 0.0195 .018" material="token_1_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_1_face" type="mesh" mesh="token_1_face_mesh" material="token_1_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="puzzle_token_2" pos="0.45 0.12000000000000002 .768">
+      <freejoint name="puzzle_token_2_joint" />
+      <geom type="box" size="0.018 0.018 .018" material="token_2_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_2_face" type="mesh" mesh="token_2_face_mesh" material="token_2_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="puzzle_token_3" pos="0.45 0.040000000000000036 .768">
+      <freejoint name="puzzle_token_3_joint" />
+      <geom type="box" size="0.0165 0.0165 .018" material="token_3_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_3_face" type="mesh" mesh="token_3_face_mesh" material="token_3_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="puzzle_token_4" pos="0.45 -0.03999999999999998 .768">
+      <freejoint name="puzzle_token_4_joint" />
+      <geom type="box" size="0.021 0.021 .018" material="token_4_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_4_face" type="mesh" mesh="token_4_face_mesh" material="token_4_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="puzzle_token_5" pos="0.45 -0.12 .768">
+      <freejoint name="puzzle_token_5_joint" />
+      <geom type="box" size="0.016 0.016 .018" material="token_5_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_5_face" type="mesh" mesh="token_5_face_mesh" material="token_5_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="puzzle_token_6" pos="0.45 -0.19999999999999996 .768">
+      <freejoint name="puzzle_token_6_joint" />
+      <geom type="box" size="0.02 0.02 .018" material="token_6_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_6_face" type="mesh" mesh="token_6_face_mesh" material="token_6_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="puzzle_token_7" pos="0.45 -0.28 .768">
+      <freejoint name="puzzle_token_7_joint" />
+      <geom type="box" size="0.018 0.018 .018" material="token_7_material" mass=".05" friction="1 .005 .0001" condim="4" />
+      <geom name="token_7_face" type="mesh" mesh="token_7_face_mesh" material="token_7_glyph_material" pos="0 0 0.01801" contype="0" conaffinity="0" mass="0" />
+    </body>
+    <body name="cue_0" mocap="true" pos="-2 0.0 -2">
+      <geom type="box" size=".022 .022 .022" rgba="0.85 0.12 0.12 1" contype="0" conaffinity="0" />
+    </body>
+    <body name="cue_1" mocap="true" pos="-2 0.1 -2">
+      <geom type="box" size=".022 .022 .022" rgba="0.12 0.7 0.25 1" contype="0" conaffinity="0" />
+    </body>
+    <body name="cue_2" mocap="true" pos="-2 0.2 -2">
+      <geom type="box" size=".022 .022 .022" rgba="0.1 0.4 0.9 1" contype="0" conaffinity="0" />
+    </body>
+    <body name="cue_3" mocap="true" pos="-2 0.30000000000000004 -2">
+      <geom type="box" size=".022 .022 .022" rgba="0.95 0.8 0.1 1" contype="0" conaffinity="0" />
+    </body>
+    <body name="cue_4" mocap="true" pos="-2 0.4 -2">
+      <geom type="box" size=".022 .022 .022" rgba="0.65 0.2 0.85 1" contype="0" conaffinity="0" />
+    </body>
+    <body name="cue_5" mocap="true" pos="-2 0.5 -2">
+      <geom type="box" size=".022 .022 .022" rgba="0.95 0.4 0.08 1" contype="0" conaffinity="0" />
+    </body>
+  </worldbody>
+  <equality>
+    <joint joint1="left_left_finger" joint2="left_right_finger" polycoef="0 -1 0 0 0" />
+    <joint joint1="right_left_finger" joint2="right_right_finger" polycoef="0 -1 0 0 0" />
+  </equality>
+  <actuator>
+    <position name="left_joint1" joint="left_joint1" class="dm4340" />
+    <position name="left_joint2" joint="left_joint2" class="dm4340" />
+    <position name="left_joint3" joint="left_joint3" class="dm4340" />
+    <position name="left_joint4" joint="left_joint4" class="dm4310" kp="20" kv=".5" />
+    <position name="left_joint5" joint="left_joint5" class="dm4310" />
+    <position name="left_joint6" joint="left_joint6" class="dm4310" />
+    <position class="finger" name="left_gripper" joint="left_left_finger" />
+    <position name="right_joint1" joint="right_joint1" class="dm4340" />
+    <position name="right_joint2" joint="right_joint2" class="dm4340" />
+    <position name="right_joint3" joint="right_joint3" class="dm4340" />
+    <position name="right_joint4" joint="right_joint4" class="dm4310" kp="20" kv=".5" />
+    <position name="right_joint5" joint="right_joint5" class="dm4310" />
+    <position name="right_joint6" joint="right_joint6" class="dm4310" />
+    <position class="finger" name="right_gripper" joint="right_left_finger" />
+  </actuator>
+  <custom>
+    <numeric name="puzzle_configuration" data="3.0 0.0 0.35 0.03 0.015 0.005 0.005 0.001 0.1 0.02 15.0" />
+  </custom>
+  <keyframe>
+    <key name="home" qpos="0.45 0.28 .768 1 0 0 0 0.45 0.2 .768 1 0 0 0 0.45 0.12000000000000002 .768 1 0 0 0 0.45 0.040000000000000036 .768 1 0 0 0 0.45 -0.03999999999999998 .768 1 0 0 0 0.45 -0.12 .768 1 0 0 0 0.45 -0.19999999999999996 .768 1 0 0 0 0.45 -0.28 .768 1 0 0 0 0 1.047 1.047 0 0 0 0 0 0 1.047 1.047 0 0 0 0 0" ctrl="0 1.047 1.047 0 0 0 0 1.047 1.047 0 0 0 0" />
+  </keyframe>
+</mujoco>

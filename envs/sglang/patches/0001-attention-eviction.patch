@@ -1,0 +1,2635 @@
+diff --git a/python/sglang/srt/arg_groups/fields/mm.py b/python/sglang/srt/arg_groups/fields/mm.py
+index 2a15258..ab95441 100644
+--- a/python/sglang/srt/arg_groups/fields/mm.py
++++ b/python/sglang/srt/arg_groups/fields/mm.py
+@@ -14,7 +14,6 @@ from typing import (
+ )
+ 
+ import msgspec
+-
+ from sglang.srt.arg_groups.arg_utils import (
+     A,
+     Arg,
+@@ -25,6 +24,22 @@ class Mm(msgspec.Struct):
+     """Namespace ``mm``."""
+ 
+     _NS_PATH = "mm"
++    one_model_vision_tail_graph: A[
++        bool, "Capture exact unpadded Qwen vision block and merger tails."
++    ] = False
++    one_model_vision_tail_max_graphs: A[
++        int, "Maximum exact ordered vision layouts."
++    ] = 64
++    one_model_vision_tail_max_input_tokens: A[
++        int, "Maximum pre-merge tokens per vision layout."
++    ] = 65536
++    one_model_vision_tail_max_tensor_bytes: A[
++        int, "Maximum owned vision graph tensor bytes; workspace is additional."
++    ] = 1610612736
++    one_model_vision_tail_warmups: A[
++        int, "Warmup executions before each exact vision graph capture."
++    ] = 2
++
+     enable_multimodal: A[
+         Optional[bool],
+         "Enable the multimodal functionality for the served model. If the model being served is not multimodal, nothing will happen",
+diff --git a/python/sglang/srt/arg_groups/fields/serving.py b/python/sglang/srt/arg_groups/fields/serving.py
+index fda824b..c86dfe9 100644
+--- a/python/sglang/srt/arg_groups/fields/serving.py
++++ b/python/sglang/srt/arg_groups/fields/serving.py
+@@ -11,7 +11,6 @@ from typing import (
+ )
+ 
+ import msgspec
+-
+ from sglang.srt.arg_groups.arg_utils import (
+     A,
+     Arg,
+@@ -23,6 +22,19 @@ class Serving(msgspec.Struct):
+     """Namespace ``serving``."""
+ 
+     _NS_PATH = "serving"
++    one_model_output_ipc_format: A[
++        str, Arg(help="Internal output encoding.", choices=["pickle", "pickle5-visual"])
++    ] = "pickle"
++    one_model_output_ipc_hwm: A[
++        int, "Finite message count for selected visual output sockets."
++    ] = 8
++    one_model_output_ipc_send_timeout_ms: A[
++        int, "Finite visual output send timeout in milliseconds."
++    ] = 10000
++    one_model_output_ipc_wait_timeout_s: A[
++        float, "Finite visual output buffer-release timeout in seconds."
++    ] = 10.0
++
+     enable_response_store: A[
+         bool,
+         "Enable in-memory Responses storage for retrieval, chaining, and background "
+@@ -68,6 +80,11 @@ class Serving(msgspec.Struct):
+         str,
+         "App is behind a path based routing proxy.",
+     ] = ""
++    custom_http_router_path: A[
++        Optional[str],
++        "Import path of a prefixed APIRouter factory receiving tokenizer_manager "
++        "and server_args from this native serving process.",
++    ] = None
+     enable_http_worker_reuseport: A[
+         bool,
+         "Give each Uvicorn HTTP worker its own SO_REUSEPORT listener.",
+diff --git a/python/sglang/srt/arg_groups/validation_hook.py b/python/sglang/srt/arg_groups/validation_hook.py
+index 9dacb36..dc827a6 100644
+--- a/python/sglang/srt/arg_groups/validation_hook.py
++++ b/python/sglang/srt/arg_groups/validation_hook.py
+@@ -179,6 +179,11 @@ def check_server_args(server_args: Any):
+     from sglang.srt.arg_groups.lora_hook import check_lora_server_args
+ 
+     cfg = resolving_view(server_args)
++    from sglang.srt.managers.one_model_output_ipc import validate_output_options
++    from sglang.srt.model_executor.one_model_vision_tail import validate_vision_options
++
++    validate_output_options(cfg)
++    validate_vision_options(cfg)
+ 
+     # Check parallel size constraints
+     if cfg.ep_join_mode != "scale":
+diff --git a/python/sglang/srt/entrypoints/custom_router.py b/python/sglang/srt/entrypoints/custom_router.py
+new file mode 100644
+index 0000000..de62298
+--- /dev/null
++++ b/python/sglang/srt/entrypoints/custom_router.py
+@@ -0,0 +1,26 @@
++"""Attach an application router to the native serving process."""
++
++import importlib
++from typing import Any
++
++from fastapi import APIRouter, FastAPI
++
++
++def install_custom_http_router(
++    app: FastAPI, path: str, *, tokenizer_manager: Any, server_args: Any
++) -> None:
++    module, name = path.rsplit(".", 1)
++    factory = getattr(importlib.import_module(module), name)
++    router = factory(tokenizer_manager=tokenizer_manager, server_args=server_args)
++    if not isinstance(router, APIRouter) or not router.prefix:
++        raise ValueError("The custom HTTP factory must return a prefixed APIRouter.")
++    existing = {
++        (route.path, method)
++        for route in app.routes
++        for method in getattr(route, "methods", ())
++    }
++    for route in router.routes:
++        for method in getattr(route, "methods", ()):
++            if (route.path, method) in existing:
++                raise ValueError(f"Custom HTTP route shadows {method} {route.path}.")
++    app.include_router(router)
+diff --git a/python/sglang/srt/entrypoints/http_server.py b/python/sglang/srt/entrypoints/http_server.py
+index 6d2e9cb..cd21b6b 100644
+--- a/python/sglang/srt/entrypoints/http_server.py
++++ b/python/sglang/srt/entrypoints/http_server.py
+@@ -79,6 +79,7 @@ from sglang.srt.entrypoints.anthropic.protocol import (
+ )
+ from sglang.srt.entrypoints.anthropic.serving import AnthropicServing
+ from sglang.srt.entrypoints.api_contract import generate_contract_error
++from sglang.srt.entrypoints.custom_router import install_custom_http_router
+ from sglang.srt.entrypoints.engine import (
+     Engine,
+     init_tokenizer_manager,
+@@ -311,6 +312,14 @@ async def lifespan(fast_api_app: FastAPI):
+         warmup_thread_kwargs = _multi_tokenizer_warmup_kwargs(server_args, worker_id)
+         thread_label = f"MultiTokenizer-{worker_id}"
+ 
++    if get_serving().custom_http_router_path is not None:
++        install_custom_http_router(
++            fast_api_app,
++            get_serving().custom_http_router_path,
++            tokenizer_manager=_global_state.tokenizer_manager,
++            server_args=server_args,
++        )
++
+     # Add prometheus middleware
+     if get_observability().enable_metrics:
+         add_prometheus_middleware(app)
+diff --git a/python/sglang/srt/layers/attention/linear/gdn_backend.py b/python/sglang/srt/layers/attention/linear/gdn_backend.py
+index 71d94ae..384f373 100644
+--- a/python/sglang/srt/layers/attention/linear/gdn_backend.py
++++ b/python/sglang/srt/layers/attention/linear/gdn_backend.py
+@@ -926,13 +926,18 @@ class GDNAttnBackend(MambaAttnBackendBase):
+     ) -> torch.Tensor:
+         block_table = self.forward_metadata.conv_block_table
+         conv_kwargs = {"block_table": block_table} if block_table is not None else {}
++        has_initial_state = forward_batch.extend_prefix_lens > 0
++        if forward_batch.retained_recurrent_state is not None:
++            has_initial_state = (
++                has_initial_state | forward_batch.retained_recurrent_state
++            )
+         return causal_conv1d_fn(
+             mixed_qkv.transpose(0, 1),
+             layer.conv_weights,
+             layer.bias,
+             activation=layer.activation,
+             conv_states=conv_states,
+-            has_initial_state=forward_batch.extend_prefix_lens > 0,
++            has_initial_state=has_initial_state,
+             cache_indices=cache_indices,
+             query_start_loc=self.forward_metadata.query_start_loc,
+             seq_lens_cpu=forward_batch.extend_seq_lens_cpu,
+diff --git a/python/sglang/srt/managers/detokenizer_manager.py b/python/sglang/srt/managers/detokenizer_manager.py
+index e3322ed..56ca611 100644
+--- a/python/sglang/srt/managers/detokenizer_manager.py
++++ b/python/sglang/srt/managers/detokenizer_manager.py
+@@ -25,7 +25,6 @@ import pybase64
+ import setproctitle
+ import torch
+ import zmq
+-
+ from sglang.srt.beam_search.output import (
+     decode_beam_search_output,
+     is_beam_search_batch,
+@@ -42,6 +41,12 @@ from sglang.srt.managers.io_struct import (
+     sock_send,
+ )
+ from sglang.srt.managers.multi_tokenizer_mixin import MultiHttpWorkerDetokenizerMixin
++from sglang.srt.managers.one_model_output_ipc import (
++    close_outputs,
++    get_output_socket,
++    recv_output,
++    send_output,
++)
+ from sglang.srt.observability.cpu_monitor import start_cpu_monitor_thread
+ from sglang.srt.parser.response_template import tool_close_token_ids
+ from sglang.srt.plugins import load_plugins
+@@ -56,7 +61,6 @@ from sglang.srt.runtime_context import (
+ from sglang.srt.server_args import PortArgs, ServerArgs
+ from sglang.srt.utils import configure_logger, freeze_gc, kill_itself_when_parent_died
+ from sglang.srt.utils.hf_transformers_utils import get_tokenizer
+-from sglang.srt.utils.network import get_zmq_socket
+ from sglang.srt.utils.patch_tokenizer import decode_without_hf_kwargs
+ from sglang.srt.utils.watchdog import Watchdog
+ from sglang.utils import (
+@@ -124,14 +128,14 @@ class DetokenizerManager(MultiHttpWorkerDetokenizerMixin):
+ 
+     def init_ipc_channels(self, port_args: PortArgs, server_args: ServerArgs):
+         context = zmq.Context(2)
+-        self.recv_from_scheduler = get_zmq_socket(
++        self.recv_from_scheduler = get_output_socket(
+             context, zmq.PULL, port_args.detokenizer_ipc_name, True
+         )
+         # In multi-tokenizer mode, results are pushed back to each TokenizerWorker
+         # directly via SocketMapping inside multi_http_worker_event_loop, so the
+         # single send_to_tokenizer socket is unused.
+         if get_serving().tokenizer_worker_num == 1:
+-            self.send_to_tokenizer = get_zmq_socket(
++            self.send_to_tokenizer = get_output_socket(
+                 context, zmq.PUSH, port_args.tokenizer_ipc_name, False
+             )
+ 
+@@ -185,13 +189,16 @@ class DetokenizerManager(MultiHttpWorkerDetokenizerMixin):
+ 
+     def event_loop(self):
+         """The event loop that handles requests"""
+-        while True:
+-            with self.soft_watchdog.disable():
+-                recv_obj = sock_recv(self.recv_from_scheduler)
+-            output = self._request_dispatcher(recv_obj)
+-            if output is not None:
+-                sock_send(self.send_to_tokenizer, output)
+-            self.soft_watchdog.feed()
++        try:
++            while True:
++                with self.soft_watchdog.disable():
++                    recv_obj = recv_output(self.recv_from_scheduler)
++                output = self._request_dispatcher(recv_obj)
++                if output is not None:
++                    send_output(self.send_to_tokenizer, output)
++                self.soft_watchdog.feed()
++        finally:
++            close_outputs(self.recv_from_scheduler, self.send_to_tokenizer)
+ 
+     def trim_matched_stop(
+         self, output: Union[str, List[int]], finished_reason: Dict, no_stop_trim: bool
+diff --git a/python/sglang/srt/managers/io_struct.py b/python/sglang/srt/managers/io_struct.py
+index 5827755..07f693a 100644
+--- a/python/sglang/srt/managers/io_struct.py
++++ b/python/sglang/srt/managers/io_struct.py
+@@ -154,6 +154,13 @@ class SessionParams(msgspec.Struct, kw_only=True, array_like=True):
+     # from the accumulated context so the new turn sees only the original input.
+     # Not supported in streaming sessions.
+     drop_previous_output: Optional[bool] = None
++    # Retain this many attention tokens after a prefill-only flush. Recurrent
++    # state keeps the entire consumed history.
++    evict_attention_to: Optional[int] = None
++    # Exact three-axis positions of this request's appended input tokens.
++    mrope_positions: Optional[List[List[int]]] = None
++    # Return newly consumed post-cast image rows with physical token indices.
++    capture_visual_features: bool = False
+ 
+ 
+ # Type definitions for multimodal input data
+@@ -2560,6 +2567,7 @@ class OpenSessionReqInput(BaseReq, kw_only=True):
+     session_id: Optional[str] = None
+     streaming: Optional[bool] = None
+     timeout: Optional[float] = None
++    attention_eviction: bool = False
+ 
+ 
+ class CloseSessionReqInput(BaseReq, kw_only=True):
+diff --git a/python/sglang/srt/managers/mm_utils.py b/python/sglang/srt/managers/mm_utils.py
+index bac20d0..c659cd7 100644
+--- a/python/sglang/srt/managers/mm_utils.py
++++ b/python/sglang/srt/managers/mm_utils.py
+@@ -782,6 +782,17 @@ def prepare_mm_inputs(
+                         use_deepstack=use_deepstack,
+                     )
+ 
++            if forward_batch.visual_captures is not None:
++                from sglang.srt.session.visual_capture import capture_visual_rows
++
++                capture_visual_rows(
++                    forward_batch.visual_captures,
++                    forward_batch.mm_inputs,
++                    forward_batch.extend_prefix_lens_cpu,
++                    forward_batch.extend_seq_lens_cpu,
++                    input_embeds,
++                )
++
+             # add for qwen3_vl deepstack
+             if use_deepstack:
+                 kwargs["input_deepstack_embeds"] = other_info["input_deepstack_embeds"]
+diff --git a/python/sglang/srt/managers/one_model_output_ipc.py b/python/sglang/srt/managers/one_model_output_ipc.py
+new file mode 100644
+index 0000000..29a0cf9
+--- /dev/null
++++ b/python/sglang/srt/managers/one_model_output_ipc.py
+@@ -0,0 +1,211 @@
++"""Persistent native-buffer routes for the pinned SGLang output sockets."""
++
++from __future__ import annotations
++
++import atexit
++
++import zmq
++from sglang.srt.managers.one_model_output_ipc_codec import BUFFER_FORMAT, OutputRoute
++
++_routes: dict[zmq.Socket, OutputRoute] = {}
++_construction: list[dict] = []
++
++
++def enabled():
++    from sglang.srt.runtime_context import get_serving
++
++    return get_serving().one_model_output_ipc_format == BUFFER_FORMAT
++
++
++def validate_output_options(cfg):
++    import math
++
++    if cfg.one_model_output_ipc_format not in ("pickle", BUFFER_FORMAT):
++        raise ValueError("Unknown internal output IPC format.")
++    if cfg.one_model_output_ipc_format == "pickle":
++        return
++    from sglang.srt.managers.io_struct import _USE_PICKLE_IPC
++
++    if (
++        not _USE_PICKLE_IPC
++        or cfg.tokenizer_worker_num != 1
++        or cfg.detokenizer_worker_num != 1
++    ):
++        raise ValueError(
++            "Visual output IPC requires pickle and one tokenizer/detokenizer worker."
++        )
++    if (
++        type(cfg.one_model_output_ipc_hwm) is not int
++        or cfg.one_model_output_ipc_hwm <= 0
++        or type(cfg.one_model_output_ipc_send_timeout_ms) is not int
++        or cfg.one_model_output_ipc_send_timeout_ms < 0
++        or not math.isfinite(cfg.one_model_output_ipc_wait_timeout_s)
++        or cfg.one_model_output_ipc_wait_timeout_s <= 0
++    ):
++        raise ValueError(
++            "Output IPC requires finite positive queue/wait bounds and a finite send timeout."
++        )
++
++
++def limits():
++    from sglang.srt.runtime_context import get_serving
++
++    cfg = get_serving()
++    validate_output_options(cfg)
++    return {
++        "hwm": cfg.one_model_output_ipc_hwm,
++        "send_timeout_ms": cfg.one_model_output_ipc_send_timeout_ms,
++        "wait_timeout_s": cfg.one_model_output_ipc_wait_timeout_s,
++    }
++
++
++def _validate_runtime():
++    from sglang.srt.managers.io_struct import _USE_PICKLE_IPC
++    from sglang.srt.runtime_context import get_serving
++
++    serving = get_serving()
++    if (
++        not _USE_PICKLE_IPC
++        or serving.tokenizer_worker_num != 1
++        or serving.detokenizer_worker_num != 1
++    ):
++        raise ValueError(
++            "Selected output IPC requires pickle IPC and one tokenizer/detokenizer worker."
++        )
++
++
++def get_output_socket(context, socket_type, endpoint, bind=True):
++    """Configure an output queue before its first bind/connect and retain its route."""
++    from sglang.srt.utils import network
++
++    if not enabled():
++        return network.get_zmq_socket(context, socket_type, endpoint, bind)
++    _validate_runtime()
++    cfg = limits()
++    if socket_type not in (zmq.PUSH, zmq.PULL) or endpoint is None:
++        raise ValueError("Only named PUSH/PULL output endpoints are supported.")
++    socket = context.socket(socket_type)
++    try:
++        network.config_socket(socket, socket_type)
++        if network.is_zmq_endpoint_ipv6(endpoint):
++            socket.setsockopt(zmq.IPV6, 1)
++        socket.setsockopt(zmq.SNDHWM, cfg["hwm"])
++        socket.setsockopt(zmq.RCVHWM, cfg["hwm"])
++        socket.setsockopt(zmq.SNDTIMEO, cfg["send_timeout_ms"])
++        socket.setsockopt(zmq.LINGER, 0)
++        route = OutputRoute(
++            socket,
++            response_format=BUFFER_FORMAT,
++            send_timeout_ms=cfg["send_timeout_ms"],
++            wait_timeout_s=cfg["wait_timeout_s"],
++        )
++        # This small receipt records settings at the construction boundary.
++        _construction.append(
++            {
++                "type": int(socket_type),
++                "endpoint": endpoint,
++                "bind": bind,
++                "sndhwm_before_connect": socket.getsockopt(zmq.SNDHWM),
++                "rcvhwm_before_connect": socket.getsockopt(zmq.RCVHWM),
++                "send_timeout_ms": socket.getsockopt(zmq.SNDTIMEO),
++                "linger_ms": socket.getsockopt(zmq.LINGER),
++            }
++        )
++        if bind:
++            if endpoint.startswith("tcp://"):
++                network.restrict_zmq_peers(context, socket)
++            socket.bind(endpoint)
++        else:
++            network.zmq_connect(socket, endpoint)
++        _routes[socket] = route
++        return socket
++    except BaseException:
++        socket.close(linger=0)
++        raise
++
++
++def _route(socket):
++    if socket not in _routes:
++        raise RuntimeError("An output socket was not registered before bind/connect.")
++    return _routes[socket]
++
++
++def send_output(socket, obj):
++    """Enqueue through the socket's persistent sender, preserving native output objects."""
++    if not enabled():
++        from sglang.srt.managers.io_struct import sock_send
++
++        return sock_send(socket, obj)
++    try:
++        _route(socket).send(obj)
++    except BaseException:
++        close_output_socket(socket)
++        raise
++
++
++def recv_output(socket):
++    if not enabled():
++        from sglang.srt.managers.io_struct import sock_recv
++
++        return sock_recv(socket)
++    try:
++        return _route(socket).recv()
++    except BaseException:
++        close_output_socket(socket)
++        raise
++
++
++async def recv_output_async(socket):
++    if not enabled():
++        from sglang.srt.managers.io_struct import async_sock_recv
++
++        return await async_sock_recv(socket)
++    try:
++        return await _route(socket).recv_async()
++    except BaseException:
++        close_output_socket(socket)
++        raise
++
++
++def close_output_socket(socket, *, acknowledged=False):
++    """Release one output socket; acknowledgment must come from the existing caller."""
++    if not enabled():
++        return
++    route = _routes.pop(socket, None)
++    try:
++        if acknowledged and route is not None:
++            route.drain()
++    finally:
++        socket.close(linger=0)
++
++
++def close_outputs(*sockets):
++    """Abort only the listed output sockets during a failed/cancelled process loop."""
++    for socket in sockets:
++        close_output_socket(socket)
++
++
++def snapshot():
++    """Expose small CPU-test counters, without scanning payload contents."""
++    return {
++        "construction": list(_construction),
++        "registered_routes": len(_routes),
++        "senders": [
++            {
++                "identity": id(route.sender),
++                "pending_bytes": route.sender.pending_bytes,
++                "peak_pending_bytes": route.sender.peak_pending_bytes,
++                "failed": route.sender.failed,
++            }
++            for route in _routes.values()
++            if route.sender is not None
++        ],
++    }
++
++
++def _abort_at_exit():
++    for socket in tuple(_routes):
++        close_output_socket(socket)
++
++
++atexit.register(_abort_at_exit)
+diff --git a/python/sglang/srt/managers/one_model_output_ipc_codec.py b/python/sglang/srt/managers/one_model_output_ipc_codec.py
+new file mode 100644
+index 0000000..a43fd64
+--- /dev/null
++++ b/python/sglang/srt/managers/one_model_output_ipc_codec.py
+@@ -0,0 +1,260 @@
++"""Native pickle 5 output buffers with bounded allocation ownership."""
++
++from __future__ import annotations
++
++import copy
++import pickle
++import threading
++from collections import deque
++from dataclasses import dataclass
++from typing import Any
++
++import zmq
++import zmq.asyncio
++
++VISUAL_KEY = "one_model_visual_features"
++VISUAL_ABI = "qwen35-actor-postcast-image-v2"
++LEGACY_FORMAT = "pickle"
++BUFFER_FORMAT = "pickle5-visual"
++
++
++class _VisualBytes:
++    """Expose an immutable visual allocation to pickle's buffer callback."""
++
++    def __init__(self, data: bytes):
++        self.data = data
++
++    def __reduce_ex__(self, protocol: int):
++        if protocol < 5:
++            raise ValueError("Visual buffers require pickle protocol 5.")
++        return bytes, (pickle.PickleBuffer(self.data),)
++
++
++class VisualCodec:
++    """Serialize selected visual bytes with standard pickle out-of-band buffers."""
++
++    def __init__(self, *, max_message_bytes: int = 256 << 20, max_frames: int = 129):
++        if max_message_bytes <= 0 or max_frames < 2:
++            raise ValueError("IPC limits must permit a header and a visual frame.")
++        self.max_message_bytes = max_message_bytes
++        self.max_frames = max_frames
++
++    def serialize(self, obj: Any) -> list[bytes | memoryview]:
++        wrappers: dict[int, _VisualBytes] = {}
++        info = getattr(obj, "customized_info", None)
++        shell = obj
++        if info is not None:
++            if not isinstance(info, dict):
++                raise TypeError("The visual IPC route requires pickle IPC.")
++            if VISUAL_KEY in info:
++                shell = copy.copy(obj)
++                shell.customized_info = dict(info)
++                visual_rows = []
++                for row in info[VISUAL_KEY]:
++                    payloads = []
++                    for payload in row:
++                        if payload["capture_abi"] == VISUAL_ABI:
++                            raw = payload["data"]
++                            if type(raw) is not bytes:
++                                raise TypeError(
++                                    "V2 visual data must be immutable bytes."
++                                )
++                            wrapper = wrappers.setdefault(id(raw), _VisualBytes(raw))
++                            payload = dict(payload)
++                            payload["data"] = wrapper
++                        payloads.append(payload)
++                    visual_rows.append(payloads)
++                shell.customized_info[VISUAL_KEY] = visual_rows
++
++        buffers: list[memoryview] = []
++
++        def take_visual(buffer: pickle.PickleBuffer) -> bool:
++            view = buffer.raw()
++            if id(view.obj) in wrappers and type(view.obj) is bytes:
++                buffers.append(view)
++                return False
++            # Existing array/tensor reducers retain their in-band behavior.
++            return True
++
++        header = pickle.dumps(shell, protocol=5, buffer_callback=take_visual)
++        parts = [header, *buffers]
++        self.validate_parts(parts)
++        return parts
++
++    def validate_parts(self, parts: list[Any]) -> int:
++        if not parts or len(parts) > self.max_frames:
++            raise ValueError("Invalid IPC multipart frame count.")
++        nbytes = sum(memoryview(part).nbytes for part in parts)
++        if nbytes > self.max_message_bytes:
++            raise ValueError("IPC message exceeds its explicit byte limit.")
++        return nbytes
++
++    def deserialize(self, parts: list[Any]) -> Any:
++        self.validate_parts(parts)
++        buffers = iter(memoryview(part) for part in parts[1:])
++        obj = pickle.loads(memoryview(parts[0]), buffers=buffers)
++        if next(buffers, None) is not None:
++            raise ValueError("IPC message has unused out-of-band frames.")
++        return obj
++
++
++@dataclass
++class _Pending:
++    tracker: zmq.MessageTracker
++    nbytes: int
++
++
++class BoundedSender:
++    """Send on one owning thread, bounding retained zero-copy allocations."""
++
++    def __init__(
++        self,
++        socket: zmq.Socket,
++        codec: VisualCodec,
++        *,
++        max_pending_bytes: int = 256 << 20,
++        max_pending_messages: int = 64,
++        wait_timeout_s: float = 10.0,
++        send_timeout_ms: int = 10_000,
++    ):
++        if max_pending_bytes < codec.max_message_bytes:
++            raise ValueError("The in-flight limit must admit one maximal message.")
++        if max_pending_messages <= 0 or wait_timeout_s <= 0:
++            raise ValueError("Pending message and wait limits must be positive.")
++        if send_timeout_ms < 0:
++            raise ValueError("The output socket send timeout must be finite.")
++        if socket.getsockopt(zmq.SNDHWM) <= 0:
++            raise ValueError("Configure a finite output SNDHWM before bind/connect.")
++        socket.setsockopt(zmq.SNDTIMEO, send_timeout_ms)
++        self.socket = socket
++        self.codec = codec
++        self.max_pending_bytes = max_pending_bytes
++        self.max_pending_messages = max_pending_messages
++        self.wait_timeout_s = wait_timeout_s
++        self.pending: deque[_Pending] = deque()
++        self.pending_bytes = 0
++        self.peak_pending_bytes = 0
++        self.owner_thread = threading.get_ident()
++        self.failed = False
++
++    def _check_owner(self):
++        if threading.get_ident() != self.owner_thread:
++            raise RuntimeError("An IPC socket must stay on its owning thread.")
++        if self.failed:
++            raise RuntimeError("A failed multipart sender requires socket replacement.")
++
++    def reap(self):
++        self._check_owner()
++        while self.pending and self.pending[0].tracker.done:
++            self.pending_bytes -= self.pending.popleft().nbytes
++
++    def send(self, obj: Any) -> None:
++        self._check_owner()
++        if isinstance(self.socket, zmq.asyncio.Socket):
++            raise TypeError("The bounded sender requires a synchronous output socket.")
++        parts = self.codec.serialize(obj)
++        nbytes = self.codec.validate_parts(parts)
++        self.reap()
++        while self.pending and (
++            self.pending_bytes + nbytes > self.max_pending_bytes
++            or len(self.pending) >= self.max_pending_messages
++        ):
++            self.pending[0].tracker.wait(self.wait_timeout_s)
++            self.reap()
++        # Build tracked Frames so every part can contribute to the aggregate.
++        # send_multipart's returned tracker covers only its final frame.
++        frames = [
++            zmq.Frame(
++                part, copy=None, track=True, copy_threshold=self.socket.copy_threshold
++            )
++            for part in parts
++        ]
++        tracker = zmq.MessageTracker(*(frame.tracker for frame in frames))
++        try:
++            self.socket.send_serialized(
++                frames, serialize=lambda parts: parts, copy=False, track=True
++            )
++        except BaseException:
++            # A multipart send may have queued a prefix. Do not reuse the socket.
++            self.failed = True
++            self.socket.close(linger=0)
++            raise
++        finally:
++            # Retaining these wrappers would keep their native messages alive.
++            # PyZMQ owns buffer references until each native send is released.
++            del frames
++        self.pending.append(_Pending(tracker, nbytes))
++        self.pending_bytes += nbytes
++        self.peak_pending_bytes = max(self.peak_pending_bytes, self.pending_bytes)
++        self.reap()
++
++    def drain(self) -> None:
++        """Wait for borrowed-buffer release; the caller owns delivery acknowledgments."""
++        self._check_owner()
++        try:
++            while self.pending:
++                self.pending[0].tracker.wait(self.wait_timeout_s)
++                self.reap()
++        except zmq.NotDone:
++            self.failed = True
++            self.socket.close(linger=0)
++            raise
++
++
++class OutputRoute:
++    """Explicit format switch for one scheduler/detokenizer output socket."""
++
++    def __init__(
++        self,
++        socket: zmq.Socket,
++        *,
++        response_format: str = LEGACY_FORMAT,
++        use_pickle_ipc: bool = True,
++        tokenizer_worker_num: int = 1,
++        detokenizer_worker_num: int = 1,
++        **sender_options: Any,
++    ):
++        if response_format not in (LEGACY_FORMAT, BUFFER_FORMAT):
++            raise ValueError("Unknown output IPC format.")
++        if not use_pickle_ipc:
++            raise ValueError(
++                "This output route implements pickle IPC only; leave stock msgpack hooks unchanged."
++            )
++        if response_format == BUFFER_FORMAT:
++            if tokenizer_worker_num != 1 or detokenizer_worker_num != 1:
++                raise ValueError(
++                    "Visual IPC requires one tokenizer/detokenizer worker."
++                )
++            if socket.getsockopt(zmq.SNDHWM) <= 0 or socket.getsockopt(zmq.RCVHWM) <= 0:
++                raise ValueError(
++                    "Configure finite output SNDHWM and RCVHWM before bind/connect."
++                )
++        self.socket = socket
++        self.response_format = response_format
++        self.codec = VisualCodec()
++        self.sender_options = sender_options
++        self.sender: BoundedSender | None = None
++
++    def send(self, obj: Any) -> None:
++        if self.response_format == LEGACY_FORMAT:
++            self.socket.send_pyobj(obj, protocol=pickle.HIGHEST_PROTOCOL)
++        else:
++            if self.sender is None:
++                self.sender = BoundedSender(
++                    self.socket, self.codec, **self.sender_options
++                )
++            self.sender.send(obj)
++
++    def recv(self) -> Any:
++        if self.response_format == LEGACY_FORMAT:
++            return self.socket.recv_pyobj()
++        return self.socket.recv_serialized(self.codec.deserialize, copy=False)
++
++    async def recv_async(self) -> Any:
++        if self.response_format == LEGACY_FORMAT:
++            return await self.socket.recv_pyobj()
++        return await self.socket.recv_serialized(self.codec.deserialize, copy=False)
++
++    def drain(self) -> None:
++        if self.sender is not None:
++            self.sender.drain()
+diff --git a/python/sglang/srt/managers/schedule_batch.py b/python/sglang/srt/managers/schedule_batch.py
+index a311372..b011b11 100644
+--- a/python/sglang/srt/managers/schedule_batch.py
++++ b/python/sglang/srt/managers/schedule_batch.py
+@@ -1156,6 +1156,8 @@ class Req(ReqDllmMixin):
+                 "__req__": weakref.proxy(self)
+             }
+         self.sampling_params = sampling_params
++        self.eviction_request = None
++        self.visual_capture = None
+         self.custom_logit_processor = custom_logit_processor
+         self.return_hidden_states = return_hidden_states
+         self.return_hidden_states_mode = get_return_hidden_states_mode(
+@@ -1606,6 +1608,10 @@ class Req(ReqDllmMixin):
+             self.multimodal_inputs = dataclasses.replace(self.multimodal_inputs)
+ 
+         positions = image_inputs.mrope_positions
++        if self.eviction_request is not None:
++            # The request carries the full resident position table explicitly.
++            # Media feature offsets are still adjusted by the session controller.
++            positions = None
+         if positions is not None:
+             prefix_len = len(self.origin_input_ids) - positions.shape[1]
+             prefix = (
+@@ -1855,23 +1861,24 @@ class Req(ReqDllmMixin):
+ 
+         return False
+ 
++    def get_stop_token_ids(self) -> Set[int]:
++        """Resolve token-stop membership for finishing and minimum-length masking."""
++        stop_token_ids = set(self.sampling_params.stop_token_ids or ())
++        if not self.sampling_params.stop_token_ids_only:
++            stop_token_ids.update(self.eos_token_ids or ())
++            if self.tokenizer is not None:
++                if self.tokenizer.eos_token_id is not None:
++                    stop_token_ids.add(self.tokenizer.eos_token_id)
++                stop_token_ids.update(self.tokenizer.additional_stop_token_ids or ())
++        return stop_token_ids
++
+     def _check_token_based_finish(self, new_accepted_tokens: List[int]) -> bool:
+         if self.sampling_params.ignore_eos:
+             return False
+ 
+-        # Check stop token ids
+-        matched_eos = False
+-
++        stop_token_ids = self.get_stop_token_ids()
+         for i, token_id in enumerate(new_accepted_tokens):
+-            if self.sampling_params.stop_token_ids:
+-                matched_eos |= token_id in self.sampling_params.stop_token_ids
+-            if self.eos_token_ids:
+-                matched_eos |= token_id in self.eos_token_ids
+-            if self.tokenizer is not None:
+-                matched_eos |= token_id == self.tokenizer.eos_token_id
+-                if self.tokenizer.additional_stop_token_ids:
+-                    matched_eos |= token_id in self.tokenizer.additional_stop_token_ids
+-            if matched_eos:
++            if token_id in stop_token_ids:
+                 self.finished_reason = FINISH_MATCHED_TOKEN(matched=token_id)
+                 matched_pos = len(self.output_ids) - len(new_accepted_tokens) + i
+                 self.finished_len = matched_pos + 1
+@@ -2371,6 +2378,15 @@ def release_req(
+     offload_kv: bool = True,
+ ) -> bool:
+     """Returns False when the KV backup failed and the request cannot be resumed."""
++    if req.eviction_request is not None:
++        req.to_finish = FINISH_ABORT(
++            "Attention-eviction sessions cannot replay shortened history after "
++            "retraction. Close this episode and reduce admitted concurrency.",
++            status_code=HTTPStatus.SERVICE_UNAVAILABLE,
++        )
++        req.update_finish_state(0)
++        release_kv_cache(req, tree_cache, checkpoint=False)
++        return False
+     if hisparse_coordinator is not None and not req.finished():
+         hisparse_coordinator.retract_req(req)
+ 
+diff --git a/python/sglang/srt/managers/scheduler.py b/python/sglang/srt/managers/scheduler.py
+--- a/python/sglang/srt/managers/scheduler.py
++++ b/python/sglang/srt/managers/scheduler.py
+@@ -3160,6 +3160,7 @@
+                 },
+             )
+             req.time_stats.trace_ctx.abort(abort_info=abort_req.finished_reason)
++            self._release_aborted_request(req)
+             self.send_abort_output(abort_req, req)
+             return
+ 
+@@ -3259,6 +3260,19 @@
+                 )
+                 self.init_req_max_new_tokens(req)
+                 self._add_request_to_queue(req)
++                return
++
++        if req.eviction_request is not None:
++            try:
++                req.eviction_request.validate_input(
++                    req.origin_input_ids, req.multimodal_inputs
++                )
++            except ValueError as error:
++                message = str(error)
++                req.time_stats.trace_ctx.abort(abort_info={"reason": message})
++                self._release_aborted_request(req)
++                prepare_abort(req, message, status_code=HTTPStatus.BAD_REQUEST)
++                self.output_streamer.stream_output([req], req.return_logprob)
+                 return
+ 
+         # initialize before returning
+@@ -3481,7 +3495,7 @@
+         # while scheduling; a session left in-flight rejects every later request.
+         if req.session is not None and req.session.streaming:
+             req.release_mm_inputs_on_abort()
+-            req.session.abort_req()
++            req.session.abort_req(req)
+             req.session = None
+         # `beam_coordinator.validate_and_init` counts the group in ahead of the
+         # checks that reject; no-op when the request has no group.
+@@ -3536,6 +3550,7 @@
+         """Return a sampling-mask validation error without running the model."""
+         logger.error(f"{error_msg}, {req.rid=}")
+         req.time_stats.trace_ctx.abort(abort_info={"reason": error_msg})
++        self._release_aborted_request(req)
+         prepare_abort(req, error_msg, status_code=HTTPStatus.BAD_REQUEST)
+         self.output_streamer.stream_output([req], req.return_logprob)
+ 
+@@ -3566,10 +3581,14 @@
+ 
+     def _release_aborted_request(self, req: Req) -> None:
+         """Drop the cache-side state an aborted request left behind."""
++        if req.eviction_request is not None and req.finished_reason is None:
++            # A queued continuation may already borrow the session's record.
++            # Its eventual KV release must follow the abort path, not commit it.
++            req.finished_reason = req.to_finish or FINISH_ABORT()
+         req.release_mm_inputs_on_abort()
+         self.tree_cache.finish(req.cache_request_handle, CacheRequestOutcome.ABORT)
+         if req.session is not None and req.session.streaming:
+-            req.session.abort_req()
++            req.session.abort_req(req)
+ 
+     def _abort_on_queued_limit(self, recv_req: Req) -> bool:
+         """Abort an incoming or existing request if the waiting queue is full. Returns True if the incoming request is aborted."""
+@@ -4046,6 +4065,14 @@
+ 
+         return NextBatchPlan(batch_to_run=ret, running_batch=running_batch)
+ 
++    def _holds_or_borrows_req_row(self, req: Req) -> bool:
++        """Count rows already owned by a request or its streaming session."""
++        return req.kv.holds_kv or (
++            req.session is not None
++            and req.session.streaming
++            and self.tree_cache.session.will_lend_record(req)
++        )
++
+     def get_num_allocatable_reqs(
+         self,
+         running_bs: int,
+@@ -4109,8 +4136,11 @@
+             for req in ready_grammar_requests:
+                 self._add_request_to_queue(req)
+ 
+-        if self.enable_priority_preemption or self.is_hybrid_swa:
+-            # Reset batch_is_full to try preemption with a prefill adder.
++        waiting_held_rows = sum(
++            self._holds_or_borrows_req_row(req) for req in self.waiting_queue
++        )
++        if self.enable_priority_preemption or self.is_hybrid_swa or waiting_held_rows:
++            # Recheck admission for preemption or session-owned rows.
+             running_batch.batch_is_full = False
+         if running_batch.is_empty():
+             # An empty batch has no request left to leave, and only a leaving
+@@ -4130,7 +4160,9 @@
+             and self.min_free_slots_delayer.should_delay(
+                 running_bs=running_bs,
+                 num_allocatable_reqs=self.get_num_allocatable_reqs(
+-                    running_bs, running_batch=running_batch
++                    running_bs,
++                    running_batch=running_batch,
++                    num_held_rows=waiting_held_rows,
+                 ),
+             )
+         ):
+@@ -4140,7 +4172,12 @@
+         # chunks, and under PP it (or a dllm request) may finish in another
+         # microbatch, so holding it back here would leak its memory.
+         if (
+-            self.get_num_allocatable_reqs(running_bs, running_batch=running_batch) <= 0
++            self.get_num_allocatable_reqs(
++                running_bs,
++                running_batch=running_batch,
++                num_held_rows=waiting_held_rows,
++            )
++            <= 0
+             and self.chunked_req is None
+             and not self.enable_priority_preemption
+         ):
+@@ -4245,12 +4282,18 @@
+                 req.beam_group.beam_width if req.beam_group is not None else None
+             )
+             num_held_rows = sum(r.kv.holds_kv for r in adder.can_run_list)
++            num_held_rows += self._holds_or_borrows_req_row(req)
+             if len(adder.can_run_list) >= self.get_num_allocatable_reqs(
+                 running_bs,
+                 candidate_beam_width,
+                 running_batch=running_batch,
+                 num_held_rows=num_held_rows,
+             ):
++                if waiting_held_rows and not self.enable_priority_preemption:
++                    # A fresh request can be ahead of a continuation that
++                    # already owns its row. Let that continuation reach
++                    # prefix matching and release its retained state.
++                    continue
+                 running_batch.batch_is_full = True
+ 
+             if running_batch.batch_is_full:
+@@ -5957,6 +6000,7 @@
+         self.kv_events_publisher.publish_kv_events()
+ 
+     def continue_generation(self, recv_req: ContinueGenerationReqInput):
++        self.weight_updater.require_ready_for_generation()
+         if recv_req.torch_empty_cache:
+             before_mb = torch.cuda.memory_reserved() / (1024 * 1024)
+             torch.cuda.empty_cache()
+diff --git a/python/sglang/srt/managers/scheduler_components/ipc_channels.py b/python/sglang/srt/managers/scheduler_components/ipc_channels.py
+index fdddc34..c3e844d 100644
+--- a/python/sglang/srt/managers/scheduler_components/ipc_channels.py
++++ b/python/sglang/srt/managers/scheduler_components/ipc_channels.py
+@@ -2,7 +2,7 @@ from dataclasses import dataclass
+ from typing import TYPE_CHECKING, Optional, Union
+ 
+ import zmq
+-
++from sglang.srt.managers.one_model_output_ipc import get_output_socket
+ from sglang.srt.managers.scheduler_components.output_sender import SenderWrapper
+ from sglang.srt.server_args import PortArgs
+ from sglang.srt.utils.network import get_zmq_socket
+@@ -49,18 +49,18 @@ class SchedulerIpcChannels:
+                 context, zmq.DEALER, port_args.rpc_ipc_name, False
+             )
+ 
+-            send_to_tokenizer_raw = get_zmq_socket(
++            send_to_tokenizer_raw = get_output_socket(
+                 context, zmq.PUSH, port_args.tokenizer_ipc_name, False
+             )
+             if skip_tokenizer_init:
+                 # No decode work: send outputs straight to the tokenizer side
+                 # (MultiTokenizerRouter fans out when tokenizer_worker_num > 1).
+-                send_to_detokenizer_raw = get_zmq_socket(
++                send_to_detokenizer_raw = get_output_socket(
+                     context, zmq.PUSH, port_args.tokenizer_ipc_name, False
+                 )
+             else:
+                 # Send to the DetokenizerManager
+-                send_to_detokenizer_raw = get_zmq_socket(
++                send_to_detokenizer_raw = get_output_socket(
+                     context, zmq.PUSH, port_args.detokenizer_ipc_name, False
+                 )
+ 
+diff --git a/python/sglang/srt/managers/scheduler_components/output_sender.py b/python/sglang/srt/managers/scheduler_components/output_sender.py
+index 7ec53f6..f8ac2d7 100644
+--- a/python/sglang/srt/managers/scheduler_components/output_sender.py
++++ b/python/sglang/srt/managers/scheduler_components/output_sender.py
+@@ -1,8 +1,8 @@
+ from typing import Optional, Union
+ 
+ import zmq
+-
+ from sglang.srt.managers.io_struct import BaseBatchReq, BaseReq, sock_send
++from sglang.srt.managers.one_model_output_ipc import send_output
+ 
+ 
+ class SenderWrapper:
+@@ -26,4 +26,4 @@ class SenderWrapper:
+             # Scheduler Req is not a BaseReq but carries the same return route.
+             output.http_worker_ipc = http_worker_ipc
+ 
+-        sock_send(self.socket, output)
++        send_output(self.socket, output)
+diff --git a/python/sglang/srt/managers/scheduler_components/output_streamer.py b/python/sglang/srt/managers/scheduler_components/output_streamer.py
+index 555fdcb..0e173a0 100644
+--- a/python/sglang/srt/managers/scheduler_components/output_streamer.py
++++ b/python/sglang/srt/managers/scheduler_components/output_streamer.py
+@@ -224,6 +224,19 @@ class SchedulerOutputStreamer:
+                     )
+                 acc.customized_info[key] = values
+ 
++        from sglang.srt.session.visual_capture import (
++            VISUAL_CAPTURE_KEY,
++            collect_visual_payloads,
++        )
++
++        visual_payloads = collect_visual_payloads(acc.output_reqs)
++        if visual_payloads is not None:
++            if self.rust_server is not None:
++                raise ValueError("Visual capture requires Python response transport.")
++            if VISUAL_CAPTURE_KEY in acc.customized_info:
++                raise ValueError("Visual capture metadata was already assigned.")
++            acc.customized_info[VISUAL_CAPTURE_KEY] = visual_payloads
++
+         # Send to detokenizer
+         if self.is_multimodal_gen:
+             return
+diff --git a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+index 8c78c5d..02aaff4 100644
+--- a/python/sglang/srt/managers/tokenizer_manager.py
++++ b/python/sglang/srt/managers/tokenizer_manager.py
+@@ -56,7 +56,6 @@ import uvloop
+ import zmq
+ import zmq.asyncio
+ from fastapi import BackgroundTasks
+-
+ from sglang.srt.beam_search.output import (
+     build_beam_search_out,
+     try_build_beam_search_out_dict,
+@@ -117,6 +116,11 @@ from sglang.srt.managers.io_struct import (
+ from sglang.srt.managers.load_snapshot import create_load_snapshot_reader
+ from sglang.srt.managers.mm_utils import wrap_shm_features
+ from sglang.srt.managers.multimodal_processor import get_mm_processor, import_processors
++from sglang.srt.managers.one_model_output_ipc import (
++    close_outputs,
++    get_output_socket,
++    recv_output_async,
++)
+ from sglang.srt.managers.output_store import (
+     OUTPUT_STORE_REF_KEY,
+     OutputStoreWriter,
+@@ -779,7 +783,7 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+ 
+     def init_ipc_channels(self, port_args: PortArgs):
+         context = zmq.asyncio.Context(2)
+-        self.recv_from_detokenizer = get_zmq_socket(
++        self.recv_from_detokenizer = get_output_socket(
+             context, zmq.PULL, port_args.tokenizer_ipc_name, True
+         )
+         if get_serving().tokenizer_worker_num == 1:
+@@ -2762,18 +2766,21 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
+ 
+     async def handle_loop(self):
+         """The event loop that handles requests"""
+-        while True:
+-            with self.soft_watchdog.disable():
+-                recv_obj = await async_sock_recv(self.recv_from_detokenizer)
+-            if isinstance(
+-                recv_obj,
+-                (BatchStrOutput, BatchEmbeddingOutput, BatchTokenIDOutput),
+-            ):
+-                await self._handle_batch_output(recv_obj)
+-            else:
+-                self._result_dispatcher(recv_obj)
+-            self.last_receive_tstamp = real_time()
+-            self.soft_watchdog.feed()
++        try:
++            while True:
++                with self.soft_watchdog.disable():
++                    recv_obj = await recv_output_async(self.recv_from_detokenizer)
++                if isinstance(
++                    recv_obj,
++                    (BatchStrOutput, BatchEmbeddingOutput, BatchTokenIDOutput),
++                ):
++                    await self._handle_batch_output(recv_obj)
++                else:
++                    self._result_dispatcher(recv_obj)
++                self.last_receive_tstamp = real_time()
++                self.soft_watchdog.feed()
++        finally:
++            close_outputs(self.recv_from_detokenizer)
+ 
+     async def _handle_batch_output(
+         self,
+diff --git a/python/sglang/srt/mem_cache/memory_pool.py b/python/sglang/srt/mem_cache/memory_pool.py
+index f6d0b71..7b5ec7a 100644
+--- a/python/sglang/srt/mem_cache/memory_pool.py
++++ b/python/sglang/srt/mem_cache/memory_pool.py
+@@ -420,8 +420,14 @@ class ReqToTokenPool:
+         # Indices of reqs that already have a req_pool_idx and will reuse
+         # their existing slot (e.g. chunked prefill continuing across chunks).
+         reusing = [i for i, r in enumerate(reqs) if r.kv.holds_kv]
+-        assert all(reqs[i].kv.kv_allocated_len > 0 for i in reusing), (
+-            "a reused row must carry allocated KV"
++        # A streaming row can retain initialized recurrent state after its
++        # entire attention tail has been evicted.
++        assert all(
++            reqs[i].kv.kv_allocated_len > 0
++            or (reqs[i].kv.holds_mamba and not reqs[i].kv.mamba_needs_clear)
++            for i in reusing
++        ), (
++            "a reused row must carry allocated KV or initialized recurrent state"
+         )
+ 
+         select_index = self.alloc_rows(len(reqs) - len(reusing))
+diff --git a/python/sglang/srt/mem_cache/unified_radix_cache.py b/python/sglang/srt/mem_cache/unified_radix_cache.py
+index 1678a69..76b12df 100644
+--- a/python/sglang/srt/mem_cache/unified_radix_cache.py
++++ b/python/sglang/srt/mem_cache/unified_radix_cache.py
+@@ -617,6 +617,8 @@ class UnifiedRadixCache(BasePrefixCache):
+         return self._match_tree(params)
+ 
+     def _match_tree(self, params: MatchPrefixParams) -> MatchResult:
++        if params.req is not None and params.req.eviction_request is not None:
++            return self.tree_core.empty_match_result
+         if self.disable:
+             return self.tree_core.empty_match_result
+         result = self.tree_core.match_prefix(params)
+diff --git a/python/sglang/srt/model_executor/forward_batch_info.py b/python/sglang/srt/model_executor/forward_batch_info.py
+index b816cd7..7f07591 100644
+--- a/python/sglang/srt/model_executor/forward_batch_info.py
++++ b/python/sglang/srt/model_executor/forward_batch_info.py
+@@ -73,6 +73,7 @@ from sglang.srt.utils import (
+ from sglang.srt.utils.common import ceil_align, is_pin_memory_available
+ 
+ if TYPE_CHECKING:
++    from sglang.srt.session.visual_capture import VisualCapture
+     from sglang.srt.configs.model_config import ModelConfig
+     from sglang.srt.layers.cp.base import BaseContextParallelMetadata
+     from sglang.srt.layers.dcp.metadata import DecodeContextParallelMetadata
+@@ -551,6 +552,10 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
+     mamba_cow_src_indices: Optional[torch.Tensor] = None
+     mamba_cow_dst_indices: Optional[torch.Tensor] = None
+     mamba_clear_indices: Optional[torch.Tensor] = None
++    # Recurrent history may survive a zero-length attention prefix.
++    retained_recurrent_state: Optional[torch.Tensor] = None
++    # Request-owned image rows accumulated across chunked prefill.
++    visual_captures: Optional[list[VisualCapture | None]] = None
+ 
+     # For input embeddings
+     input_embeds: Optional[torch.Tensor] = None
+@@ -1258,6 +1263,18 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
+             if ret.positions is None:
+                 ret.positions = positions
+             ret.extend_logprob_start_lens_cpu = extend_logprob_start_lens
++            if any(req.visual_capture is not None for req in batch.reqs):
++                ret.visual_captures = [req.visual_capture for req in batch.reqs]
++            if any(req.eviction_request is not None for req in batch.reqs):
++                ret.retained_recurrent_state = torch.tensor(
++                    [
++                        req.eviction_request is not None
++                        and req.eviction_request.physical_start > 0
++                        for req in batch.reqs
++                    ],
++                    dtype=torch.bool,
++                    device=device,
++                )
+ 
+         if model_runner.ngram_embedding_manager.enabled:
+             ret._init_ngram_embedding_info(batch, device)
+@@ -1603,6 +1620,9 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
+         mm_inputs = batch.multimodal_inputs
+         rl_on_policy_target = get_exec().deterministic.rl_on_policy_target
+         seq_lens_int64 = self.seq_lens.to(torch.int64)
++        has_explicit_positions = any(
++            req.eviction_request is not None for req in batch.reqs
++        )
+ 
+         # Some multimodal models (e.g. image generation models) provide
+         # precomputed MRoPE positions. In this case, positions cannot be
+@@ -1616,7 +1636,7 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
+         )
+         has_multimodal_input = any(mm is not None for mm in mm_inputs)
+ 
+-        if (
++        if not has_explicit_positions and (
+             rl_on_policy_target is not None
+             or is_true_on_policy_enabled()
+             or not has_multimodal_input
+@@ -1626,7 +1646,7 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
+             self.mrope_positions = positions_1d.unsqueeze(0).repeat(3, 1)
+             return
+ 
+-        if not has_precomputed_mrope:
++        if not has_precomputed_mrope and not has_explicit_positions:
+             # Compute all requests together to avoid per-request Python loops.
+             deltas_list = [0] * batch_size
+             for i, mm in enumerate(mm_inputs):
+@@ -1643,7 +1663,15 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
+         mrope_positions_list = [None] * batch_size
+         for batch_idx in range(batch_size):
+             mm_input = mm_inputs[batch_idx]
+-            if mm_input is None:
++            eviction_request = batch.reqs[batch_idx].eviction_request
++            if eviction_request is not None:
++                mrope_positions = torch.tensor(
++                    eviction_request.position_slice(
++                        int(seq_lens_cpu[batch_idx]) - 1, 1
++                    ),
++                    dtype=torch.int64,
++                )
++            elif mm_input is None:
+                 # text only
+                 mrope_positions = torch.full(
+                     (3, 1),
+@@ -1681,7 +1709,13 @@ class ForwardBatch(ForwardBatchDeepSeekMHAMixin):
+             mm_input = mm_inputs[batch_idx]
+             extend_seq_len = extend_lens[batch_idx]
+             extend_prefix_len = prefix_lens[batch_idx]
+-            if (
++            eviction_request = batch.reqs[batch_idx].eviction_request
++            if eviction_request is not None:
++                mrope_positions = torch.tensor(
++                    eviction_request.position_slice(extend_prefix_len, extend_seq_len),
++                    dtype=torch.int64,
++                )
++            elif (
+                 mm_input is None
+                 or rl_on_policy_target is not None
+                 or is_true_on_policy_enabled()
+diff --git a/python/sglang/srt/model_executor/model_runner_components/weight_updater.py b/python/sglang/srt/model_executor/model_runner_components/weight_updater.py
+--- a/python/sglang/srt/model_executor/model_runner_components/weight_updater.py
++++ b/python/sglang/srt/model_executor/model_runner_components/weight_updater.py
+@@ -6,8 +6,11 @@
+ from typing import TYPE_CHECKING, Any, Callable, List, Optional, Tuple, Union
+ 
+ import torch
+-
+ from sglang.srt.configs.load_config import LoadConfig
++from sglang.srt.model_executor.one_model_vision_tail import (
++    reject_unsupported_weight_update,
++    vision_tail_owner,
++)
+ from sglang.srt.model_loader.loader import (
+     DefaultModelLoader,
+     get_model_loader,
+@@ -20,7 +23,7 @@
+     get_pp_stage_load_group,
+ )
+ from sglang.srt.platforms import current_platform
+-from sglang.srt.runtime_context import get_model, get_parallel
++from sglang.srt.runtime_context import get_mm, get_model, get_parallel
+ from sglang.srt.utils import (
+     MultiprocessingSerializer,
+     dynamic_import,
+@@ -226,6 +229,13 @@
+             except Exception as e:
+                 message = f"Failed to get weights iterator: {e}."
+                 return False, message
++            owner = (
++                vision_tail_owner(self.get_model())
++                if get_mm().one_model_vision_tail_graph
++                else None
++            )
++            if owner is not None:
++                owner.begin_weight_update()
+             try:
+                 model = model_load_weights(self.get_model(), iter)
+             except Exception as e:
+@@ -238,6 +248,8 @@
+                 model_load_weights(self.get_model(), iter)
+                 return False, message
+ 
++        if owner is not None:
++            owner.complete_weight_update()
+         self.update_model_fields(
+             model,
+             model_path=model_path,
+@@ -268,6 +280,7 @@
+         load_format: Optional[str] = None,
+     ):
+         """Receive one broadcast without loading it; only the target runner joined the group."""
++        reject_unsupported_weight_update("receive_weights_from_distributed")
+         assert group_name in self._model_update_group, (
+             f"Group {group_name} not in {list(self._model_update_group.keys())}. "
+             "Please call `init_weights_update_group` first."
+@@ -311,6 +324,8 @@
+         return bucket.reconstruct_tensors()
+ 
+     def begin_weight_update(self: WeightUpdater) -> None:
++        if get_mm().one_model_vision_tail_graph:
++            vision_tail_owner(self.get_model()).begin_weight_update()
+         DefaultModelLoader.restore_weights_before_loading(
+             self.get_model(), torch.device(self.device)
+         )
+@@ -325,6 +340,9 @@
+             self.get_model(), torch.device(self.device)
+         )
+         self._assert_published_storage_unmoved()
++
++        if get_mm().one_model_vision_tail_graph:
++            vision_tail_owner(self.get_model()).complete_weight_update()
+ 
+     def _assert_published_storage_unmoved(self: WeightUpdater) -> None:
+         """Peers write weight updates straight into the addresses this rank published at startup (p2p), so a
+@@ -356,6 +374,7 @@
+     def load_weights_from_distributed(
+         self: WeightUpdater, named_tensors: List[Tuple[str, torch.Tensor]]
+     ) -> Tuple[bool, str]:
++        reject_unsupported_weight_update("load_weights_from_distributed")
+         self._assert_weight_cache_inactive("update_weights_from_distributed")
+         error = _unsupported_derived_weight_cache_error(self.get_model())
+         if error is not None:
+@@ -377,6 +396,7 @@
+         named_tensors: List[Tuple[str, Union[torch.Tensor, LocalSerializedTensor]]],
+         load_format: Optional[str] = None,
+     ):
++        reject_unsupported_weight_update("update_weights_from_tensor")
+         error = _unsupported_derived_weight_cache_error(self.get_model())
+         if error is not None:
+             return False, error
+@@ -455,6 +475,7 @@
+ 
+     def update_weights_from_ipc(self: WeightUpdater, recv_req):
+         """Update weights from IPC for checkpoint-engine integration."""
++        reject_unsupported_weight_update("update_weights_from_ipc")
+         self._assert_weight_cache_inactive("update_weights_from_ipc")
+         error = _unsupported_derived_weight_cache_error(self.get_model())
+         if error is not None:
+diff --git a/python/sglang/srt/model_executor/one_model_vision_tail.py b/python/sglang/srt/model_executor/one_model_vision_tail.py
+new file mode 100644
+--- /dev/null
++++ b/python/sglang/srt/model_executor/one_model_vision_tail.py
+@@ -0,0 +1,423 @@
++"""Exact native vision-tail graphs and explicit weight-update ownership."""
++
++from __future__ import annotations
++
++import dataclasses
++from collections import OrderedDict
++
++import torch
++
++
++class UnsupportedCapture(RuntimeError):
++    """The selected native execution does not meet the exact capture contract."""
++
++
++@dataclasses.dataclass(frozen=True)
++class Limits:
++    max_graphs: int = 64
++    max_input_tokens: int = 65536
++    max_retained_tensor_bytes: int = 1610612736
++    warmups: int = 2
++
++    def __post_init__(self):
++        if any(
++            type(value) is not int or value <= 0
++            for value in dataclasses.asdict(self).values()
++        ):
++            raise ValueError("Vision graph limits must be positive integers.")
++
++
++def tensor_spec(tensor):
++    return (
++        tuple(tensor.shape),
++        tuple(tensor.stride()),
++        str(tensor.dtype),
++        str(tensor.device),
++    )
++
++
++def weight_identity(model):
++    return tuple(
++        (
++            name,
++            id(parameter),
++            parameter.data_ptr(),
++            tensor_spec(parameter),
++            None if parameter.is_inference() else parameter._version,
++        )
++        for name, parameter in model.named_parameters()
++    )
++
++
++@dataclasses.dataclass
++class TailInputs:
++    x: torch.Tensor
++    cu_seqlens: torch.Tensor
++    rotary_pos_emb_cos: torch.Tensor
++    rotary_pos_emb_sin: torch.Tensor
++    forward_metadata: object
++    grids: tuple[tuple[int, int, int], ...]
++
++    def tensors(self):
++        return (
++            self.x,
++            self.cu_seqlens,
++            self.rotary_pos_emb_cos,
++            self.rotary_pos_emb_sin,
++            self.forward_metadata.seq_lens,
++        )
++
++    def owned_copy(self):
++        x, cu, cos, sin, lengths = (tensor.clone() for tensor in self.tensors())
++        metadata = dataclasses.replace(
++            self.forward_metadata, cu_seqlens=cu, seq_lens=lengths
++        )
++        result = TailInputs(x, cu, cos, sin, metadata, self.grids)
++        if tuple(map(tensor_spec, result.tensors())) != tuple(
++            map(tensor_spec, self.tensors())
++        ):
++            raise UnsupportedCapture(
++                "An owned input copy changed its native tensor layout."
++            )
++        return result
++
++    def stage_from(self, source):
++        for destination, incoming in zip(self.tensors(), source.tensors(), strict=True):
++            destination.copy_(incoming)
++
++    def invoke(self, tail, model):
++        return tail(
++            model,
++            self.x,
++            self.cu_seqlens,
++            self.rotary_pos_emb_cos,
++            self.rotary_pos_emb_sin,
++            self.forward_metadata,
++        )
++
++
++def layout_key(inputs, model, metadata_type, limits):
++    if type(inputs.forward_metadata) is not metadata_type:
++        raise UnsupportedCapture("The native VisionAttentionMetadata type changed.")
++    if not inputs.grids or any(
++        len(grid) != 3 or any(type(value) is not int or value <= 0 for value in grid)
++        for grid in inputs.grids
++    ):
++        raise UnsupportedCapture(
++            "Vision grids must be nonempty positive host integer triples."
++        )
++    tokens = sum(t * h * w for t, h, w in inputs.grids)
++    lengths = tuple(h * w for t, h, w in inputs.grids for _ in range(t))
++    metadata = inputs.forward_metadata
++    if (
++        tokens > limits.max_input_tokens
++        or tuple(inputs.x.shape) != (tokens, 1, model.hidden_size)
++        or tuple(inputs.cu_seqlens.shape) != (len(lengths) + 1,)
++        or tuple(metadata.seq_lens.shape) != (len(lengths),)
++        or metadata.cu_seqlens.data_ptr() != inputs.cu_seqlens.data_ptr()
++        or type(metadata.max_seqlen) is not int
++        or metadata.max_seqlen != max(lengths)
++        or metadata.packed_indptrs is not None
++        or metadata.sequence_lengths is not None
++        or (
++            metadata.flashinfer_max_seqlen is not None
++            and type(metadata.flashinfer_max_seqlen) is not int
++        )
++        or metadata.flashinfer_max_seqlen not in (None, 0)
++        or inputs.cu_seqlens.dtype != torch.int32
++        or metadata.seq_lens.dtype != torch.int32
++        or inputs.rotary_pos_emb_cos.shape != inputs.rotary_pos_emb_sin.shape
++        or inputs.rotary_pos_emb_cos.shape[0] != tokens
++        or any(tensor.device != inputs.x.device for tensor in inputs.tensors())
++    ):
++        raise UnsupportedCapture("The exact unpadded FA3 vision layout is unsupported.")
++    return (
++        inputs.grids,
++        lengths,
++        tuple(tensor_spec(tensor) for tensor in inputs.tensors()),
++        metadata.max_seqlen,
++        metadata.flashinfer_max_seqlen,
++        tuple(model.deepstack_visual_indexes),
++        model.spatial_merge_size,
++        model.out_hidden_size,
++    )
++
++
++@dataclasses.dataclass
++class Entry:
++    inputs: TailInputs
++    output: torch.Tensor
++    graph: object
++    retained_tensor_bytes: int
++
++
++class CudaExecutor:
++    """Capture on an owned stream, then replay on one fixed caller stream."""
++
++    def __init__(self):
++        self.caller_stream = None
++
++    def check_stream(self, inputs):
++        if inputs.x.device.type != "cuda":
++            raise UnsupportedCapture("Exact vision graphs require CUDA tensors.")
++        if torch.cuda.is_current_stream_capturing():
++            raise UnsupportedCapture("Nested outer CUDA graph capture is unsupported.")
++        stream = torch.cuda.current_stream(inputs.x.device)
++        identity = (str(inputs.x.device), stream.cuda_stream)
++        if self.caller_stream is None:
++            self.caller_stream = identity
++        elif self.caller_stream != identity:
++            raise UnsupportedCapture(
++                "The caller changed the graph's serialized stream."
++            )
++        return stream
++
++    def create(self, inputs, tail, model, warmups):
++        caller = self.check_stream(inputs)
++        owned = inputs.owned_copy()
++        stream = torch.cuda.Stream(device=inputs.x.device)
++        stream.wait_stream(caller)
++        with torch.cuda.stream(stream):
++            for _ in range(warmups):
++                owned.stage_from(inputs)
++                owned.invoke(tail, model)
++            owned.stage_from(inputs)
++        stream.synchronize()
++        graph = torch.cuda.CUDAGraph()
++        with torch.cuda.graph(graph, stream=stream):
++            output = owned.invoke(tail, model)
++        stream.synchronize()
++        return Entry(owned, output, graph, 0)
++
++    def replay(self, entry, inputs):
++        self.check_stream(inputs)
++        entry.inputs.stage_from(inputs)
++        entry.graph.replay()
++        return entry.output.clone()
++
++
++class ExactTailCache:
++    """Bound layouts and retained inputs/outputs, with no eviction or fallback."""
++
++    def __init__(self, tail, model, metadata_type, limits=Limits(), executor=None):
++        if (
++            min(
++                limits.max_graphs,
++                limits.max_input_tokens,
++                limits.max_retained_tensor_bytes,
++                limits.warmups,
++            )
++            <= 0
++        ):
++            raise ValueError("Every capture/cache bound must be positive.")
++        self.tail = tail
++        self.model = model
++        self.metadata_type = metadata_type
++        self.limits = limits
++        self.executor = CudaExecutor() if executor is None else executor
++        self.weights = weight_identity(model)
++        self.entries = OrderedDict()
++        self.retained_tensor_bytes = 0
++        self.captures = self.replays = 0
++        self.failed = False
++        self.retired = False
++
++    def retire(self):
++        self.retired = True
++        self.entries.clear()
++        self.retained_tensor_bytes = 0
++
++    def run(self, inputs):
++        if self.retired:
++            raise UnsupportedCapture(
++                "This vision cache belongs to a retired weight generation."
++            )
++        if self.failed:
++            raise UnsupportedCapture(
++                "This cache has already failed; native fallback is forbidden."
++            )
++        if weight_identity(self.model) != self.weights:
++            raise UnsupportedCapture(
++                "Visual weights changed outside a completed reload generation."
++            )
++        key = layout_key(inputs, self.model, self.metadata_type, self.limits)
++        if key not in self.entries:
++            input_bytes = sum(
++                tensor.numel() * tensor.element_size() for tensor in inputs.tensors()
++            )
++            output_rows = inputs.x.shape[0] // self.model.spatial_merge_size**2
++            output_bytes = (
++                output_rows * self.model.out_hidden_size * inputs.x.element_size()
++            )
++            expected_bytes = input_bytes + output_bytes
++            if (
++                len(self.entries) >= self.limits.max_graphs
++                or self.retained_tensor_bytes + expected_bytes
++                > self.limits.max_retained_tensor_bytes
++            ):
++                raise UnsupportedCapture(
++                    "The strict graph-entry/tensor cache bound was reached."
++                )
++            try:
++                entry = self.executor.create(
++                    inputs, self.tail, self.model, self.limits.warmups
++                )
++                actual_bytes = (
++                    input_bytes + entry.output.numel() * entry.output.element_size()
++                )
++                if (
++                    actual_bytes != expected_bytes
++                    or tuple(entry.output.shape)
++                    != (output_rows, self.model.out_hidden_size)
++                    or entry.output.dtype != inputs.x.dtype
++                ):
++                    raise UnsupportedCapture(
++                        "Native tail output shape/dtype changed from its declared visual layout."
++                    )
++                entry.retained_tensor_bytes = actual_bytes
++                self.entries[key] = entry
++                self.retained_tensor_bytes += actual_bytes
++                self.captures += 1
++            except BaseException:
++                self.failed = True
++                raise
++        result = self.executor.replay(self.entries[key], inputs)
++        self.replays += 1
++        return result
++
++    def statistics(self):
++        return {
++            "captures": self.captures,
++            "replays": self.replays,
++            "cached_layouts": len(self.entries),
++            "retained_tensor_bytes": self.retained_tensor_bytes,
++            "limits": dataclasses.asdict(self.limits),
++            "failed": self.failed,
++            "cache_scope": "Input/output/metadata tensors; private CUDA graph workspaces are additional.",
++        }
++
++
++def limits_from_config(cfg):
++    return Limits(
++        max_graphs=cfg.one_model_vision_tail_max_graphs,
++        max_input_tokens=cfg.one_model_vision_tail_max_input_tokens,
++        max_retained_tensor_bytes=cfg.one_model_vision_tail_max_tensor_bytes,
++        warmups=cfg.one_model_vision_tail_warmups,
++    )
++
++
++def validate_vision_options(cfg):
++    if type(cfg.one_model_vision_tail_graph) is not bool:
++        raise ValueError("The vision-tail selection must be boolean.")
++    if not cfg.one_model_vision_tail_graph:
++        return
++    from sglang.srt.environ import envs
++
++    limits_from_config(cfg)
++    if cfg.tp_size != 1 or cfg.pp_size != 1 or cfg.mm_enable_dp_encoder:
++        raise UnsupportedCapture(
++            "Exact vision tails require unsharded single-worker execution."
++        )
++    if envs.SGLANG_VIT_ENABLE_CUDA_GRAPH.get():
++        raise UnsupportedCapture(
++            "Exact vision tails require the native ViT graph option off."
++        )
++
++
++class VisionTailOwner:
++    """Own a lazily captured vision generation across drained weight updates."""
++
++    def __init__(self, model, cfg):
++        self.model = model
++        self.limits = limits_from_config(cfg)
++        self.cache = None
++        self.updating = False
++        self.generation = 0
++
++    def require_ready(self):
++        if self.updating:
++            raise UnsupportedCapture(
++                "Vision weights are updating or their update failed."
++            )
++
++    def run(self, x, cu_seqlens, cos, sin, metadata, grids):
++        self.require_ready()
++        if self.cache is None:
++            from sglang.srt.layers.attention.vision import (
++                VisionAttentionMetadata,
++                VisionFlash3Attention,
++            )
++            from sglang.srt.models.qwen3_vl import (
++                Qwen3_VisionBlock,
++                Qwen3VLMoeVisionModel,
++            )
++
++            model = self.model
++            if (
++                type(model) is not Qwen3VLMoeVisionModel
++                or model.dtype != torch.bfloat16
++                or model.use_data_parallel
++                or any(type(block) is not Qwen3_VisionBlock for block in model.blocks)
++                or any(
++                    type(block.attn.qkv_backend) is not VisionFlash3Attention
++                    or block.attn.tp_size != 1
++                    or block.attn.aux_stream is not None
++                    for block in model.blocks
++                )
++            ):
++                raise UnsupportedCapture(
++                    "Expected the BF16, unsharded, single-stream FA3 vision model."
++                )
++            self.cache = ExactTailCache(
++                Qwen3VLMoeVisionModel._one_model_forward_tail,
++                model,
++                VisionAttentionMetadata,
++                self.limits,
++            )
++        return self.cache.run(
++            TailInputs(
++                x, cu_seqlens, cos, sin, metadata, tuple(tuple(grid) for grid in grids)
++            )
++        )
++
++    def begin_weight_update(self):
++        self.require_ready()
++        self.updating = True
++        if self.cache is not None:
++            # Keep storage until the drained completion barrier, but reject old references now.
++            self.cache.retired = True
++
++    def complete_weight_update(self):
++        if not self.updating:
++            raise UnsupportedCapture(
++                "Vision cache completion requires an active weight update."
++            )
++        # This control boundary is drained; finish outstanding copies before release.
++        torch.cuda.synchronize(self.model.device)
++        if self.cache is not None:
++            self.cache.retire()
++        self.cache = None
++        self.generation += 1
++        self.updating = False
++
++
++def vision_tail_owner(model):
++    from sglang.srt.models.qwen3_5 import Qwen3_5ForConditionalGeneration
++
++    if type(model) is not Qwen3_5ForConditionalGeneration:
++        raise UnsupportedCapture(
++            "Vision-tail weight updates require the dense Qwen3.5 model."
++        )
++    owner = model.visual.one_model_vision_tail
++    if type(owner) is not VisionTailOwner:
++        raise UnsupportedCapture("The selected vision-tail owner is missing.")
++    return owner
++
++
++def reject_unsupported_weight_update(operation):
++    from sglang.srt.runtime_context import get_mm
++
++    if get_mm().one_model_vision_tail_graph:
++        raise UnsupportedCapture(
++            f"Exact vision tails require drained disk or full-base P2P updates: {operation}."
++        )
+diff --git a/python/sglang/srt/model_executor/runner/prefill_cuda_graph_runner.py b/python/sglang/srt/model_executor/runner/prefill_cuda_graph_runner.py
+index e7e1527..53842b6 100644
+--- a/python/sglang/srt/model_executor/runner/prefill_cuda_graph_runner.py
++++ b/python/sglang/srt/model_executor/runner/prefill_cuda_graph_runner.py
+@@ -1984,6 +1984,8 @@ class PrefillCudaGraphRunner(BaseCudaGraphRunner):
+         static_forward_batch = ForwardBatch(
+             forward_mode=pcg_forward_mode,
+             batch_size=bs,
++            retained_recurrent_state=forward_batch.retained_recurrent_state,
++            visual_captures=forward_batch.visual_captures,
+             input_ids=input_ids,
+             input_embeds=input_embeds,
+             req_pool_indices=forward_batch.req_pool_indices,
+diff --git a/python/sglang/srt/models/qwen3_vl.py b/python/sglang/srt/models/qwen3_vl.py
+index cdf056b..2c42f1f 100644
+--- a/python/sglang/srt/models/qwen3_vl.py
++++ b/python/sglang/srt/models/qwen3_vl.py
+@@ -25,8 +25,6 @@ import numpy as np
+ import torch
+ import torch.nn as nn
+ from einops import rearrange
+-from transformers.activations import ACT2FN
+-
+ from sglang.srt.configs.qwen3_vl import Qwen3VLConfig, Qwen3VLVisionConfig
+ from sglang.srt.environ import envs
+ from sglang.srt.layers.attention.vision import (
+@@ -69,6 +67,10 @@ from sglang.srt.managers.schedule_batch import (
+     MultimodalInputs,
+ )
+ from sglang.srt.model_executor.forward_batch_info import ForwardBatch, PPProxyTensors
++from sglang.srt.model_executor.one_model_vision_tail import (
++    UnsupportedCapture,
++    VisionTailOwner,
++)
+ from sglang.srt.model_loader.weight_utils import default_weight_loader
+ from sglang.srt.models.qwen3 import Qwen3Model
+ from sglang.srt.models.utils import (
+@@ -97,6 +99,7 @@ from sglang.srt.utils import (
+     round_up,
+ )
+ from sglang.srt.utils.hf_transformers_utils import get_processor
++from transformers.activations import ACT2FN
+ 
+ _is_npu = is_npu()
+ graph_runners_dict = defaultdict(lambda: ViTCudaGraphRunner)
+@@ -488,6 +491,11 @@ class Qwen3VLMoeVisionModel(nn.Module, RotaryPosMixin):
+ 
+         self.tp_size = 1 if use_data_parallel else get_parallel().tp_size
+         self.graph_runners = graph_runners_dict[self.device.type](self)
++        self.one_model_vision_tail = (
++            VisionTailOwner(self, get_mm())
++            if get_mm().one_model_vision_tail_graph
++            else None
++        )
+ 
+     @property
+     def dtype(self) -> torch.dtype:
+@@ -885,6 +893,15 @@ class Qwen3VLMoeVisionModel(nn.Module, RotaryPosMixin):
+         x: torch.Tensor,
+         grid_thw: torch.Tensor,
+     ) -> torch.Tensor:
++        if self.one_model_vision_tail is not None:
++            self.one_model_vision_tail.require_ready()
++            if (
++                envs.SGLANG_VIT_ENABLE_CUDA_GRAPH.get()
++                or torch.cuda.is_current_stream_capturing()
++            ):
++                raise UnsupportedCapture(
++                    "Exact vision tails require native ViT graphs off and no outer capture."
++                )
+         if envs.SGLANG_VIT_ENABLE_CUDA_GRAPH.get():
+             if _is_npu:
+                 return self.forward_with_npu_graph(x, grid_thw)
+@@ -968,6 +985,22 @@ class Qwen3VLMoeVisionModel(nn.Module, RotaryPosMixin):
+ 
+         x = x.unsqueeze(1)
+ 
++        if self.one_model_vision_tail is not None:
++            return self.one_model_vision_tail.run(
++                x,
++                cu_seqlens,
++                rotary_pos_emb_cos,
++                rotary_pos_emb_sin,
++                forward_metadata,
++                grid_thw_list,
++            )
++        return self._one_model_forward_tail(
++            x, cu_seqlens, rotary_pos_emb_cos, rotary_pos_emb_sin, forward_metadata
++        )
++
++    def _one_model_forward_tail(
++        self, x, cu_seqlens, rotary_pos_emb_cos, rotary_pos_emb_sin, forward_metadata
++    ):
+         deepstack_feature_lists = []
+         num_deepstack_captured = 0
+ 
+diff --git a/python/sglang/srt/sampling/penaltylib/min_new_tokens.py b/python/sglang/srt/sampling/penaltylib/min_new_tokens.py
+index 51ad26c..e3a3054 100644
+--- a/python/sglang/srt/sampling/penaltylib/min_new_tokens.py
++++ b/python/sglang/srt/sampling/penaltylib/min_new_tokens.py
+@@ -34,16 +34,7 @@ class BatchedMinNewTokensPenalizer(_BatchedPenalizer):
+                 torch.tensor(
+                     data=[
+                         token_id
+-                        for token_id in (
+-                            (req.sampling_params.stop_token_ids or set())
+-                            | (req.eos_token_ids or set())
+-                            | (req.tokenizer.additional_stop_token_ids or set())
+-                            | (
+-                                {req.tokenizer.eos_token_id}
+-                                if req.tokenizer.eos_token_id is not None
+-                                else set()
+-                            )
+-                        )
++                        for token_id in req.get_stop_token_ids()
+                         if token_id is not None
+                     ],
+                     dtype=torch.int64,
+diff --git a/python/sglang/srt/sampling/sampling_params.py b/python/sglang/srt/sampling/sampling_params.py
+index 21befa6..f679ce2 100644
+--- a/python/sglang/srt/sampling/sampling_params.py
++++ b/python/sglang/srt/sampling/sampling_params.py
+@@ -171,6 +171,7 @@ class SamplingParams(msgspec.Struct, kw_only=True, array_like=True):
+     ebnf: Optional[str] = None
+     structural_tag: Optional[str] = None
+     ignore_eos: bool = False
++    stop_token_ids_only: bool = False
+     skip_special_tokens: bool = True
+     spaces_between_special_tokens: bool = True
+     no_stop_trim: bool = False
+@@ -222,6 +223,10 @@ class SamplingParams(msgspec.Struct, kw_only=True, array_like=True):
+         )
+         self.n = self.n if self.n is not None else 1
+         self.ignore_eos = self.ignore_eos if self.ignore_eos is not None else False
++        if self.stop_token_ids_only and (self.ignore_eos or not self.stop_token_ids):
++            raise ValueError(
++                "stop_token_ids_only requires explicit stop tokens and ignore_eos=False"
++            )
+         self.skip_special_tokens = (
+             self.skip_special_tokens if self.skip_special_tokens is not None else True
+         )
+diff --git a/python/sglang/srt/session/attention_eviction.py b/python/sglang/srt/session/attention_eviction.py
+new file mode 100644
+index 0000000..eec6828
+--- /dev/null
++++ b/python/sglang/srt/session/attention_eviction.py
+@@ -0,0 +1,163 @@
++"""Private streaming history with independent attention and recurrent cursors."""
++
++from __future__ import annotations
++
++from dataclasses import dataclass, field
++
++
++@dataclass(frozen=True)
++class EvictionRequest:
++    """One admitted append; attention truncation runs only after full consumption."""
++
++    input_ids: tuple[int, ...]
++    positions: tuple[tuple[int, ...], ...]
++    previous_committed_len: int
++    physical_start: int
++    evict_to: int | None
++    _next_position: int = field(init=False, repr=False)
++
++    def __post_init__(self):
++        object.__setattr__(
++            self, "_next_position", max(max(axis) for axis in self.positions) + 1
++        )
++
++    def position_slice(self, start: int, length: int) -> list[list[int]]:
++        """Return explicit prompt positions and scalar positions for generated text."""
++        if start < 0 or length < 0:
++            raise ValueError("Position slices must have nonnegative bounds.")
++        prompt_len = len(self.input_ids)
++        stop = start + length
++        prefix_stop = min(stop, prompt_len)
++        prefix_axes = []
++        for axis in self.positions:
++            if start < prefix_stop:
++                # Check the requested endpoint so malformed prompt axes fail.
++                axis[prefix_stop - 1]
++            prefix_axes.append(list(axis[start:prefix_stop]))
++        if stop <= prompt_len:
++            return prefix_axes
++        tail_start = max(start, prompt_len)
++        generated = list(
++            range(
++                self._next_position + tail_start - prompt_len,
++                self._next_position + stop - prompt_len,
++            )
++        )
++        return [prefix + generated for prefix in prefix_axes]
++
++    def validate_input(self, input_ids, multimodal_inputs) -> None:
++        """Reject unresolved or split media before this append can execute."""
++        if len(input_ids) != len(self.input_ids):
++            raise ValueError("Token padding changed the explicit MRoPE input length.")
++        if self.evict_to is None or multimodal_inputs is None:
++            return
++        for item in multimodal_inputs.mm_items:
++            if not item.offsets:
++                raise ValueError("Eviction requires explicit multimodal token offsets.")
++            if any(
++                type(start) is not int
++                or type(end) is not int
++                or not 0 <= start <= end < len(input_ids)
++                for start, end in item.offsets
++            ):
++                raise ValueError("Multimodal token offsets are outside this request.")
++            retained = all(end < self.evict_to for _, end in item.offsets)
++            evicted = all(start >= self.evict_to for start, _ in item.offsets)
++            if not (retained or evicted):
++                raise ValueError("Attention eviction cannot split a multimodal item.")
++
++
++@dataclass
++class AttentionEvictionState:
++    """Resident token metadata; physical history remains in the recurrent state."""
++
++    input_ids: tuple[int, ...] = ()
++    positions: tuple[tuple[int, ...], ...] = ((), (), ())
++    committed_len: int = 0
++    physical_tokens: int = 0
++    failed: bool = False
++    _active: EvictionRequest | None = field(default=None, repr=False)
++
++    def prepare(
++        self,
++        input_ids,
++        positions,
++        *,
++        evict_to: int | None,
++        prefill_only: bool,
++    ) -> EvictionRequest:
++        """Validate and reserve an append without mutating the committed history."""
++        if self.failed:
++            raise ValueError("This recurrent session failed and must be closed.")
++        if self._active is not None:
++            raise ValueError("An attention-eviction session already has an active request.")
++        if positions is None or len(positions) != 3:
++            raise ValueError("Attention-eviction requests require three MRoPE axes.")
++        if any(len(axis) != len(input_ids) for axis in positions):
++            raise ValueError("MRoPE positions must cover every appended input token.")
++        if any(
++            type(value) is not int or value < 0
++            for axis in positions
++            for value in axis
++        ):
++            raise ValueError("MRoPE positions must be nonnegative integers.")
++        combined_ids = self.input_ids + tuple(input_ids)
++        if len(combined_ids) <= self.committed_len:
++            raise ValueError("A request must consume at least one new physical token.")
++        if evict_to is not None:
++            if not prefill_only:
++                raise ValueError("Attention eviction requires a prefill-only flush.")
++            if type(evict_to) is not int or not 0 <= evict_to <= len(combined_ids):
++                raise ValueError("The retained attention length is outside this request.")
++        combined_positions = tuple(
++            previous + tuple(appended)
++            for previous, appended in zip(self.positions, positions, strict=True)
++        )
++        request = EvictionRequest(
++            combined_ids,
++            combined_positions,
++            self.committed_len,
++            self.physical_tokens,
++            evict_to,
++        )
++        self._active = request
++        return request
++
++    def finish(
++        self,
++        request: EvictionRequest,
++        *,
++        input_ids,
++        output_ids,
++        consumed_len: int,
++    ) -> int:
++        """Commit actual consumed tokens and return the retained attention length."""
++        if self.failed or request is not self._active:
++            raise ValueError("Cannot commit an inactive or failed recurrent request.")
++        if len(input_ids) != len(request.input_ids):
++            raise ValueError("Token padding changed the explicit MRoPE input length.")
++        logical_ids = tuple(input_ids) + tuple(output_ids)
++        if not len(input_ids) <= consumed_len <= len(logical_ids):
++            raise ValueError("Consumed length must cover the prompt without overshoot.")
++        if consumed_len < request.previous_committed_len:
++            raise ValueError("A request cannot rewind the recurrent state.")
++        if request.evict_to is not None and consumed_len != len(logical_ids):
++            raise ValueError("All tokens must be consumed before attention eviction.")
++        retained_len = (
++            consumed_len if request.evict_to is None else request.evict_to
++        )
++        logical_len = len(logical_ids) if request.evict_to is None else retained_len
++        self.input_ids = logical_ids[:logical_len]
++        self.positions = tuple(
++            tuple(axis) for axis in request.position_slice(0, logical_len)
++        )
++        self.physical_tokens += consumed_len - request.previous_committed_len
++        self.committed_len = retained_len
++        self._active = None
++        return retained_len
++
++    def abort(self, request: EvictionRequest, *, consumed: bool = True) -> None:
++        """Release an unconsumed reservation or invalidate consumed history."""
++        if request is self._active:
++            self.failed = consumed
++            self._active = None
+diff --git a/python/sglang/srt/session/session_controller.py b/python/sglang/srt/session/session_controller.py
+index 6450726..680c3b8 100644
+--- a/python/sglang/srt/session/session_controller.py
++++ b/python/sglang/srt/session/session_controller.py
+@@ -27,6 +27,7 @@ from sglang.srt.managers.io_struct import (
+     TokenizedGenerateReqInput,
+ )
+ from sglang.srt.managers.schedule_batch import FINISH_ABORT, Req
++from sglang.srt.session.attention_eviction import AttentionEvictionState
+ from sglang.srt.utils.common import log_info_on_rank0
+ 
+ if TYPE_CHECKING:
+@@ -88,7 +89,10 @@ class Session:
+         session_id: Optional[str] = None,
+         streaming: bool = False,
+         timeout: Optional[float] = None,
++        attention_eviction: bool = False,
+     ):
++        if attention_eviction and not streaming:
++            raise ValueError("Attention eviction requires a streaming session.")
+         self.session_id = session_id if session_id is not None else uuid.uuid4().hex
+         self.capacity_of_str_len = capacity_of_str_len
+         self.streaming = streaming
+@@ -97,6 +101,8 @@ class Session:
+         self.req_nodes: Dict[str, SessionReqNode] = {}
+         self.close_on_finish: bool = False
+         self._inflight: bool = False
++        self._inflight_req: Optional[Req] = None
++        self.eviction_state = AttentionEvictionState() if attention_eviction else None
+         # Token-array lengths of last_req as of its finish_req. The share path
+         # appends speculatively beyond these; only finish_req confirms them, so
+         # _share_token_arrays trims back first (heals aborted turns).
+@@ -218,6 +224,19 @@ class Session:
+         last_req = None
+         abort = False
+         abort_message = ""
++        if session_params.capture_visual_features and self.eviction_state is None:
++            abort = True
++            abort_message = (
++                "Visual capture requires a private attention-eviction session."
++            )
++        if (
++            session_params.capture_visual_features
++            and req.positional_embed_overrides is not None
++        ):
++            abort = True
++            abort_message = (
++                "Visual capture does not support positional embedding overrides."
++            )
+         if self.streaming:
+             # Streaming sessions: only simple appends allowed; reject otherwise.
+             if self._inflight:
+@@ -267,7 +286,34 @@ class Session:
+                         logging.warning(abort_message)
+ 
+         carry_fill = None
+-        if last_req is not None:
++        eviction_request = None
++        if self.eviction_state is not None:
++            input_ids = req.input_ids
++            input_ids_unpadded = input_ids
++            if not abort:
++                try:
++                    eviction_request = self.eviction_state.prepare(
++                        req.input_ids,
++                        session_params.mrope_positions,
++                        evict_to=session_params.evict_attention_to,
++                        prefill_only=req.sampling_params.max_new_tokens == 0,
++                    )
++                    input_ids = array("q", eviction_request.input_ids)
++                    input_ids_unpadded = input_ids
++                except ValueError as exc:
++                    abort = True
++                    abort_message = str(exc)
++        elif (
++            session_params.evict_attention_to is not None
++            or session_params.mrope_positions is not None
++        ):
++            abort = True
++            abort_message = (
++                "Explicit eviction/positions require an attention-eviction session."
++            )
++            input_ids = req.input_ids
++            input_ids_unpadded = input_ids
++        elif last_req is not None:
+             self._strip_bos_token(req, tokenizer)
+             # In-place sharing is only safe for the plain streaming append:
+             # streaming sessions allow a single inflight request, last_req has
+@@ -333,6 +379,14 @@ class Session:
+             http_worker_ipc=req.http_worker_ipc,
+             time_stats=req.time_stats,
+         )
++        new_req.eviction_request = eviction_request
++        if not abort and session_params.capture_visual_features:
++            from sglang.srt.session.visual_capture import VisualCapture
++
++            new_req.visual_capture = VisualCapture(
++                resident_start=eviction_request.previous_committed_len,
++                physical_start=eviction_request.physical_start,
++            )
+         if last_req is not None:
+             new_req.multimodal_inputs = last_req.multimodal_inputs
+             # An offset can truncate inherited media.
+@@ -348,6 +402,7 @@ class Session:
+             self.last_active_time = time.monotonic()
+             # req_nodes is NOT updated here — finish_req() handles it.
+             self._inflight = True
++            self._inflight_req = new_req
+         else:
+             self.last_active_time = time.monotonic()
+             new_req_node = SessionReqNode(new_req, last_req_node)
+@@ -358,6 +413,7 @@ class Session:
+     def finish_req(self, req):
+         """Update req_nodes after a streaming request finishes successfully."""
+         self._inflight = False
++        self._inflight_req = None
+         if self.req_nodes:
+             [prev_node] = self.req_nodes.values()
+             prev_node.req.session = None
+@@ -368,9 +424,21 @@ class Session:
+         self.committed_unpadded_len = len(req.origin_input_ids_unpadded)
+         self.committed_fill_len = len(req.full_untruncated_fill_ids)
+ 
+-    def abort_req(self):
+-        """Clear inflight flag on abort (req_nodes stays unchanged)."""
++    def abort_req(self, req: Req):
++        """Release only this request's ownership; preserve the last finished turn."""
++        if req is not self._inflight_req:
++            return
++        if self.eviction_state is not None:
++            self.eviction_state.abort(
++                req.eviction_request,
++                consumed=(
++                    req.kv.holds_mamba
++                    or req.kv.kv_committed_len
++                    > req.eviction_request.previous_committed_len
++                ),
++            )
+         self._inflight = False
++        self._inflight_req = None
+ 
+ 
+ class SessionController:
+@@ -387,6 +455,25 @@ class SessionController:
+ 
+     def open(self, recv_req: OpenSessionReqInput) -> OpenSessionReqOutput:
+         session_id = recv_req.session_id
++        if recv_req.attention_eviction:
++            from sglang.srt.mem_cache.unified_radix_cache import UnifiedRadixCache
++            from sglang.srt.runtime_context import get_disagg, get_schedule, get_spec
++
++            supported = (
++                recv_req.streaming
++                and isinstance(self.tree_cache, UnifiedRadixCache)
++                and hasattr(self.tree_cache.req_to_token_pool, "mamba_allocator")
++                and get_spec().speculative_algorithm is None
++                and get_schedule().disable_overlap_schedule
++                and get_disagg().disaggregation_mode == "null"
++            )
++            if not supported:
++                logger.error(
++                    "Attention eviction currently requires a unified recurrent "
++                    "streaming cache, no speculation or disaggregation, and "
++                    "--disable-overlap-schedule."
++                )
++                return OpenSessionReqOutput(session_id=session_id, success=False)
+         if session_id in self.sessions:
+             logger.warning(f"session id {session_id} already exist, cannot open.")
+             return OpenSessionReqOutput(session_id=session_id, success=False)
+@@ -399,6 +486,7 @@ class SessionController:
+                 session_id,
+                 streaming=bool(recv_req.streaming),
+                 timeout=recv_req.timeout,
++                attention_eviction=recv_req.attention_eviction,
+             )
+             log_info_on_rank0(
+                 logger, f"Session opened: {session_id} (active={len(self.sessions)})"
+diff --git a/python/sglang/srt/session/streaming_session.py b/python/sglang/srt/session/streaming_session.py
+index 280c36a..d390109 100644
+--- a/python/sglang/srt/session/streaming_session.py
++++ b/python/sglang/srt/session/streaming_session.py
+@@ -76,14 +76,14 @@ class StreamingSession:
+         gets None; the slot stays for the next request."""
+         if not _is_streaming(req):
+             return None
+-        slot = self.slots.get(req.session.session_id)
+-        if slot is None or not slot.kv.holds_kv:
+-            return None
+         if req.to_finish is not None:
+             req.release_mm_inputs_on_abort()
+-            req.session.abort_req()
++            req.session.abort_req(req)
+             req.session = None
+             return None
++        slot = self.slots.get(req.session.session_id)
++        if slot is None or not slot.kv.holds_kv:
++            return None
+         return slot
+ 
+     def will_lend_record(self, req: Optional[Req]) -> bool:
+@@ -126,6 +126,11 @@ class StreamingSession:
+         # already applied). min handles retract retry where committed_len
+         # can exceed len(token_ids) by 1.
+         prefix_len = min(req.kv.kv_committed_len, len(params.key))
++        if (
++            req.eviction_request is not None
++            and prefix_len != slot.kv.kv_committed_len
++        ):
++            raise RuntimeError("Attention eviction cannot rewind consumed recurrent history.")
+ 
+         # Streaming sessions are append-only (session_controller rollback
+         # ensures req_nodes always points to the last successful req).
+@@ -170,22 +175,38 @@ class StreamingSession:
+             del self.slots[req.session.session_id]
+             req.lock, slot.lock = slot.lock, None
+             req.release_mm_inputs_on_abort()
+-            req.session.abort_req()
++            req.session.abort_req(req)
+             return False
+ 
+         finished_len = (
+             req.finished_len if req.finished_len is not None else len(req.output_ids)
+         )
+         target = len(req.origin_input_ids) + finished_len
++        if req.eviction_request is not None and req.kv.kv_committed_len > target:
++            raise RuntimeError("Recurrent state consumed tokens beyond the completed request.")
++        if req.eviction_request is not None:
++            req.eviction_request.validate_input(
++                req.origin_input_ids, req.multimodal_inputs
++            )
+         self._trim_overshoot(req, finished_len)
+ 
+-        req.detach_kv()
+-        req.swa_branching_seqlen = None
+         slot.publishes_prompt = False
+         # Use the finished length, not the req clock (it lags an in-flight verify
+         # by ~1 under overlap); clamp so committed <= allocated.
+         slot.kv.kv_committed_len = min(target, slot.kv.kv_allocated_len)
++        if req.eviction_request is not None:
++            retained_len = req.session.eviction_state.finish(
++                req.eviction_request,
++                input_ids=req.origin_input_ids,
++                output_ids=req.output_ids,
++                consumed_len=slot.kv.kv_committed_len,
++            )
++            self._free_tail(slot.kv, retained_len)
++            if req.eviction_request.evict_to is not None:
++                self._trim_evicted_media(req, retained_len)
+ 
++        req.detach_kv()
++        req.swa_branching_seqlen = None
+         # Update req_nodes to this successfully finished request.
+         req.session.finish_req(req)
+ 
+@@ -213,7 +234,11 @@ class StreamingSession:
+             return
+         session_id = req.session.session_id
+         assert session_id not in self.slots, f"{session_id=} already has a slot"
+-        slot = SessionSlot(kv=req.kv, publishes_prompt=True)
++        slot = SessionSlot(
++            kv=req.kv, publishes_prompt=req.eviction_request is None
++        )
++        if req.eviction_request is not None and req.kv.cache_protected_len != 0:
++            raise RuntimeError("An attention-eviction session must own its entire KV prefix.")
+         self._lock_to_slot(req, slot)
+         self.slots[session_id] = slot
+ 
+@@ -264,6 +289,26 @@ class StreamingSession:
+ 
+     # -- Internal helpers (streaming body bits) --
+ 
++    @staticmethod
++    def _trim_evicted_media(req: Req, retained_len: int) -> None:
++        """Drop feature payloads whose complete token range was evicted."""
++        mm = req.multimodal_inputs
++        if mm is None:
++            return
++        kept = []
++        for item in mm.mm_items:
++            if all(end < retained_len for _, end in item.offsets):
++                kept.append(item)
++            else:
++                item.release_transport_proxies()
++                item.feature = None
++        mm.mm_items = kept
++        mm.mrope_positions = None
++        mm.mrope_position_delta = None
++        mm.mrope_position_delta_repeated_cache = None
++        # Each subsequent request recomputes counts from retained media.
++        req.mm_token_counts_ready = False
++
+     def _lock_to_slot(self, req: Req, slot: SessionSlot) -> None:
+         slot.lock, req.lock = req.lock, None
+         req.last_node = slot.virtual_node
+diff --git a/python/sglang/srt/session/visual_capture.py b/python/sglang/srt/session/visual_capture.py
+new file mode 100644
+index 0000000..1c1f8de
+--- /dev/null
++++ b/python/sglang/srt/session/visual_capture.py
+@@ -0,0 +1,144 @@
++"""Owned image embeddings consumed by a private streaming request."""
++
++from __future__ import annotations
++
++from dataclasses import dataclass, field
++from typing import Any
++
++import torch
++
++VISUAL_CAPTURE_KEY = "one_model_visual_features"
++
++
++@dataclass
++class VisualCapture:
++    """Accumulate each newly consumed image row once across prefill chunks."""
++
++    resident_start: int
++    physical_start: int
++    expected: tuple[int, ...] | None = None
++    indices: list[int] = field(default_factory=list)
++    parts: list[torch.Tensor] = field(default_factory=list)
++    events: list[Any] = field(default_factory=list)
++    exported: bool = False
++
++    def expect(self, indices: list[int]) -> None:
++        expected = tuple(indices)
++        if not expected or any(a >= b for a, b in zip(expected, expected[1:])):
++            raise ValueError(
++                "Visual capture requires ordered, nonoverlapping image rows."
++            )
++        if self.expected is None:
++            self.expected = expected
++        elif self.expected != expected:
++            raise ValueError("Image row ownership changed during chunked prefill.")
++
++    def append(self, indices: list[int], features: torch.Tensor) -> None:
++        if self.exported:
++            raise RuntimeError("Cannot append to an exported visual capture.")
++        if features.dtype != torch.bfloat16 or features.ndim != 2:
++            raise ValueError("Visual capture requires post-cast BF16 image rows.")
++        if len(indices) != features.shape[0] or not indices:
++            raise ValueError(
++                "Captured rows and token indices must have equal nonzero length."
++            )
++        begin = len(self.indices)
++        if (
++            self.expected is None
++            or tuple(indices) != self.expected[begin : begin + len(indices)]
++        ):
++            raise ValueError(
++                "Visual capture has missing, duplicate, or reordered image rows."
++            )
++        if self.parts and features.shape[1] != self.parts[0].shape[1]:
++            raise ValueError("Visual hidden size changed within a request.")
++        owned = features.detach().to("cpu", copy=True, non_blocking=True)
++        if features.is_cuda:
++            event = torch.cuda.Event()
++            event.record(torch.cuda.current_stream(features.device))
++            self.events.append(event)
++        self.parts.append(owned)
++        self.indices.extend(indices)
++
++    def export(self) -> dict:
++        if self.exported:
++            raise RuntimeError("Visual capture was already exported.")
++        if self.expected is None or tuple(self.indices) != self.expected:
++            raise RuntimeError("Cannot export an incomplete visual capture.")
++        for event in self.events:
++            event.synchronize()
++        features = self.parts[0] if len(self.parts) == 1 else torch.cat(self.parts, dim=0)
++        features = features.contiguous()
++        data = features.view(torch.uint8).numpy().tobytes()
++        result = {
++            "capture_abi": "qwen35-actor-postcast-image-v2",
++            "dtype": "bfloat16",
++            "shape": list(features.shape),
++            "token_indices": [
++                index - self.resident_start + self.physical_start
++                for index in self.indices
++            ],
++            "data": data,
++        }
++        self.parts.clear()
++        self.events.clear()
++        self.exported = True
++        return result
++
++    def discard(self) -> None:
++        for event in self.events:
++            event.synchronize()
++        self.parts.clear()
++        self.events.clear()
++
++
++def capture_visual_rows(captures, mm_inputs, prefix_lens, extend_lens, input_embeds):
++    """Copy compact prefill rows after multimodal placement and dtype casting."""
++    from sglang.srt.managers.schedule_batch import Modality
++
++    batch_start = 0
++    for capture, mm, prefix, length in zip(
++        captures, mm_inputs, prefix_lens, extend_lens, strict=True
++    ):
++        if capture is not None:
++            if mm is None:
++                raise ValueError("Visual capture requires image metadata.")
++            expected = []
++            for item in mm.mm_items:
++                if item.modality != Modality.IMAGE or not item.offsets:
++                    raise ValueError(
++                        "Visual capture requires image-only explicit offsets."
++                    )
++                for start, end in item.offsets:
++                    expected.extend(range(max(start, capture.resident_start), end + 1))
++            capture.expect(expected)
++            selected = [
++                index for index in expected if prefix <= index < prefix + length
++            ]
++            if selected:
++                rows = torch.tensor(
++                    [batch_start + index - prefix for index in selected],
++                    dtype=torch.long,
++                    device=input_embeds.device,
++                )
++                capture.append(selected, input_embeds.index_select(0, rows))
++        batch_start += length
++
++
++def collect_visual_payloads(reqs):
++    """Emit completed captures through SGLang's request metadata transport."""
++    from sglang.srt.managers.schedule_batch import FINISH_ABORT
++
++    if not any(req.visual_capture is not None for req in reqs):
++        return None
++    payloads = []
++    for req in reqs:
++        capture = req.visual_capture
++        if capture is None or not req.finished():
++            payloads.append([])
++        elif isinstance(req.finished_reason, FINISH_ABORT):
++            capture.discard()
++            payloads.append([])
++        else:
++            payloads.append([capture.export()])
++    return payloads
+diff --git a/python/sglang/srt/managers/scheduler_components/weight_updater.py b/python/sglang/srt/managers/scheduler_components/weight_updater.py
+--- a/python/sglang/srt/managers/scheduler_components/weight_updater.py
++++ b/python/sglang/srt/managers/scheduler_components/weight_updater.py
+@@ -50,7 +50,11 @@
+ from sglang.srt.model_executor.model_runner_components.weight_updater import (
+     LocalSerializedTensor,
+ )
+-from sglang.srt.runtime_context import get_model, get_parallel
++from sglang.srt.model_executor.one_model_vision_tail import (
++    UnsupportedCapture,
++    vision_tail_owner,
++)
++from sglang.srt.runtime_context import get_mm, get_model, get_parallel
+ from sglang.srt.utils.weight_checker import overall_checksum
+ from sglang.srt.weight_sync.tensor_bucket import FlattenedTensorBucket
+ 
+@@ -425,6 +429,17 @@
+                 message="a weight-update session is already open; "
+                 "call end_weight_update() first",
+             )
++        if get_mm().one_model_vision_tail_graph:
++            if not recv_req.sync_base:
++                raise UnsupportedCapture(
++                    "Exact vision tails require a full-base weight-update session."
++                )
++            if not self.scheduler._engine_paused or not self.is_fully_idle(
++                ignore_waiting=True
++            ):
++                raise UnsupportedCapture(
++                    "Exact vision-tail weight updates require paused, drained generation."
++                )
+         self._lora_stash = {}
+         if recv_req.sync_base:
+             for _, runner in self._select_runners(recv_req.selector):
+@@ -445,6 +460,16 @@
+                 success=False,
+                 message="no weight-update session is open; call begin_weight_update() first",
+             )
++        if get_mm().one_model_vision_tail_graph:
++            if recv_req.abort:
++                raise UnsupportedCapture(
++                    "An aborted vision-tail weight update requires an engine restart; "
++                    "in-place base writes cannot be rolled back."
++                )
++            if self._lora_stash or recv_req.expected_lora_checksums is not None:
++                raise UnsupportedCapture(
++                    "Exact vision tails require a full-base update without streamed adapters."
++                )
+         if self._session.sync_base:
+             run_post_load = not self._session.loaded_weights
+             for _, runner in self._select_runners(self._session.selector):
+@@ -460,6 +485,15 @@
+             self.record_weight_version_after_update(pending_version)
+         torch.distributed.barrier(group=self.tp_cpu_group)
+         return EndWeightUpdateReqOutput(success=success, message=message)
++
++    def require_ready_for_generation(self):
++        if get_mm().one_model_vision_tail_graph:
++            if self._session is not None:
++                raise UnsupportedCapture(
++                    "Vision generation cannot resume with an open weight-update session."
++                )
++            for _, runner in self._select_runners():
++                vision_tail_owner(runner.weight_updater.get_model()).require_ready()
+ 
+     def forget_lora_adapter(self, lora_name: str) -> None:
+         """Drop the partial-stream guard entry: a re-registered or unloaded name

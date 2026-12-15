@@ -1,0 +1,18 @@
+# Install the hooks with pre-commit install.
+
+exclude: '^ora/external/'
+
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.12
+    hooks:
+      - id: ruff-check
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  # Secret scanning — rejects commits that add credentials,
+  # SSH private keys, etc. Uses gitleaks' built-in rule set; no local config.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks

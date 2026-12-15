@@ -1,0 +1,132 @@
+{
+  "revision": "de700e693026ae36891047ba6524bd4ac74f17ce",
+  "version": "0.5.23+miles.de700e69",
+  "patch": "0001-attention-eviction.patch",
+  "sha256": "dae1879b43c73474e5cd03ad87e9b62d6899141784a5fc00f1a8f3a6773934fa",
+  "files": {
+    "sglang/srt/arg_groups/fields/mm.py": {
+      "base": "76bf12a46fa78b4797e38cfab09041fb238f13e3d67c16aa9a6a8d77f781c045",
+      "patched": "5692721f3bd1434041c63538fe54c836344bdf576b238e933a905bb446b8616e"
+    },
+    "sglang/srt/arg_groups/fields/serving.py": {
+      "base": "d076f80d479b362062f43f897e017bfd69f0341bd0268018e3eae581dcc473a8",
+      "patched": "83b1b21f668242eda9024b8c483f073bba71e6be933100fe7e0a530a004341ba"
+    },
+    "sglang/srt/arg_groups/validation_hook.py": {
+      "base": "a0640e2fc7da2362ee8aaf0f9f2b555d5c49cd6cc71cee7204ecfdafe7b68d37",
+      "patched": "68f47bc44c688cf1e5bc6abcf18519b3182631e2eb366d18c2ff52584fdc8809"
+    },
+    "sglang/srt/entrypoints/custom_router.py": {
+      "base": null,
+      "patched": "ae5929f7c7fd5c4cea4638b13426bee3e21193012950b15e2db135ec792e0260"
+    },
+    "sglang/srt/entrypoints/http_server.py": {
+      "base": "329e4e1552b176f0753303a17df65dc49c0a59f1e642979a3537ad3a0d953b0a",
+      "patched": "79820d9d3ba30f25613f58ee7ed5a06ba0fdbd42c698cdcc79a8cfbe18a5b283"
+    },
+    "sglang/srt/layers/attention/linear/gdn_backend.py": {
+      "base": "04f4d78226b0c91e97fe5b1768ccba2719bcf1996faffb32e37ef580d66fab13",
+      "patched": "05b01fdf6b443ffbe303b7ea394de0ba91e14ecdbc737be3a20b80882925a238"
+    },
+    "sglang/srt/managers/detokenizer_manager.py": {
+      "base": "8db88d128d80c4f43c137acdcccb34a198b2219a79b0af198694cb222dee764c",
+      "patched": "93811718fd956e3da3b17fe48195ab2fb99863c85b3206b1d5d4f57f150ca8d5"
+    },
+    "sglang/srt/managers/io_struct.py": {
+      "base": "fbd0e5d882197520463f4dee49cbc037f900aae6f650c81374aba7b9136dff11",
+      "patched": "7c2fc269729dabded94bb0db86afe0dd3b5366bee46fcdee4d56c4b5ed613593"
+    },
+    "sglang/srt/managers/mm_utils.py": {
+      "base": "795e856b496945b6cd33c83462f8cedfdebc68612101bd77d2a863f44c047da6",
+      "patched": "8093d8d793e6c28aa6db5b1c78f43ff77c9d89274d5532917ed0bca172aa5335"
+    },
+    "sglang/srt/managers/one_model_output_ipc.py": {
+      "base": null,
+      "patched": "0f30a640050dd097ec38db435bb38b7359ccaefbcbd164229dc0044df3260a65"
+    },
+    "sglang/srt/managers/one_model_output_ipc_codec.py": {
+      "base": null,
+      "patched": "922e5e6961ad1ef7e1f9de20be35e19058dec1f43f50d1fa89dfe5d615eeb489"
+    },
+    "sglang/srt/managers/schedule_batch.py": {
+      "base": "455b597607f9ae753272666b4d3d07e9390d620d7ce400fda6f4686a74d84c0d",
+      "patched": "781dbcf3cd5b165da35c0ce9201af7aca340573ecf76fa129f28714ff6bd8b7f"
+    },
+    "sglang/srt/managers/scheduler.py": {
+      "base": "543a5d9e87a508a6cc60263494421a151f5adf77de99582c6d7b531cfd65123e",
+      "patched": "d161ae4808ea0db16387b1bc1843c596130ecb42844cec38bc1348b2980409e2"
+    },
+    "sglang/srt/managers/scheduler_components/ipc_channels.py": {
+      "base": "ec73fc4546bb75991daf1abf5be1b4f0fc23770eebcdb704ea0973e51285699e",
+      "patched": "3fe92e1d96de4362a532d150651685131089f5310c839837b83cd59b1c14eff9"
+    },
+    "sglang/srt/managers/scheduler_components/output_sender.py": {
+      "base": "e1c4e17a45a69157a73396f2d46099cef2a48ec8a2c86ee652f460e58eef8611",
+      "patched": "a1f1ffa7c91f806b041dd5c02f6c04e31fca5849ac53f8f89683e763b3a8f885"
+    },
+    "sglang/srt/managers/scheduler_components/output_streamer.py": {
+      "base": "77c07830c2e2e9529d7490a515898848d2f844eff46782ac9dab6e675bf15287",
+      "patched": "4d90e59481f3e9a07402c8ef002e30566b5a1b8c3814b1729cbb5e990bca1c2f"
+    },
+    "sglang/srt/managers/scheduler_components/weight_updater.py": {
+      "base": "19fdcc5b77a70ede2f95e7ac6835eda9243abe20b165aede22f970e3912950a4",
+      "patched": "e6236c9c10961f8b2bdc510a443ce0c758bb6d033c39cf5c49a8f533971b3271"
+    },
+    "sglang/srt/managers/tokenizer_manager.py": {
+      "base": "3f60a75c8ea790ad1764468f08b9cd32c42e3a96cebacba8727fc840ab383e83",
+      "patched": "9877c233b9c28dc34ad1d33bee41971861bb3fae436056a02bf12b98a966045a"
+    },
+    "sglang/srt/mem_cache/memory_pool.py": {
+      "base": "e077773e25c02be4dc597741e5f987375a221e595bccf92997dea684d5445a26",
+      "patched": "cae282490f3b642dd48886437d70107d0818024f0d61a8f662c796e97aad1e3d"
+    },
+    "sglang/srt/mem_cache/unified_radix_cache.py": {
+      "base": "9c1a1116081c266301ecfeef4faf4178d18114a8996010765d9aa238cd83deb3",
+      "patched": "7600fc12c52f767cac9425af8f58c619127b7bcfc4356c0bb5b50dea82f22817"
+    },
+    "sglang/srt/model_executor/forward_batch_info.py": {
+      "base": "5e01fa474ca1b838fd8fdca69b8ce9a13c3582cde22bda3f559df409c3016b56",
+      "patched": "3865d5c43dcba92fd213d4ffd2de428f4b590be66bd57c2d8b18d6d87c55a7c8"
+    },
+    "sglang/srt/model_executor/model_runner_components/weight_updater.py": {
+      "base": "7be90bc1266541d10559b03e87ee95e900134b008ac08ffd9e696493063ff8ea",
+      "patched": "7359d577368e7bbc01737c77e68892021c46ddc91e58503370939b6d1d4f9e25"
+    },
+    "sglang/srt/model_executor/one_model_vision_tail.py": {
+      "base": null,
+      "patched": "47e9eee56334eac193c908baaa8f71d18f3a577261320c19bc9137cb685d9c59"
+    },
+    "sglang/srt/model_executor/runner/prefill_cuda_graph_runner.py": {
+      "base": "57046f1310a963189621a3293a7c28d6daac0059cf71050fa8963ddd3e166870",
+      "patched": "7aaa376cfb0a9d848df37c55b223ac84bb39846b8a14f0c75e2d31da4eb552de"
+    },
+    "sglang/srt/models/qwen3_vl.py": {
+      "base": "1f0035d03ce40fc7d7f9ee4eb5570bbba854a083f2d0cc42e439a882d55231df",
+      "patched": "3a3c34f13a288d892287e4d2c80a5e19dda92f7744238f2b2ad9569339223425"
+    },
+    "sglang/srt/sampling/penaltylib/min_new_tokens.py": {
+      "base": "e27e0827a8c87cfed52abccb618546acce31a8db28dcd35ddafd7719094e3020",
+      "patched": "8d66a1dd53d2f90934aef91f16943abd7430746a29efa02473faf930e67760d3"
+    },
+    "sglang/srt/sampling/sampling_params.py": {
+      "base": "e633de54fa79d5c0f2e83b85e79d9a5c37cacf659d54026f712632c6c1b49a84",
+      "patched": "b939552932fe295ab5778d47773237a060416276a2d53084e1756dca7abf2b30"
+    },
+    "sglang/srt/session/attention_eviction.py": {
+      "base": null,
+      "patched": "fc9f0477cd2843821808050e9fc0f0cb3e9f9f15e8c8317f10f8f33ccdb2193d"
+    },
+    "sglang/srt/session/session_controller.py": {
+      "base": "357ccfd54ac4899453cb4848283818409a9a9febd1a6cb007bdd28b5f3038673",
+      "patched": "7f7c00d3d44b6a97c33a3748998f4578c98477747f61050ce9b2e18333acb05f"
+    },
+    "sglang/srt/session/streaming_session.py": {
+      "base": "2fc45fef0bdf5eefbf626f8d5a830048f0000e12e696c331a832962cb9ae91fc",
+      "patched": "b6206b16e73dbdc19fb18833081fbae83c00e3b8a4796a2e193780fc772b1545"
+    },
+    "sglang/srt/session/visual_capture.py": {
+      "base": null,
+      "patched": "0e79193d36170095594b2103934f42cb51bd9606bbd9aeae23c13772f6a4369a"
+    }
+  }
+}

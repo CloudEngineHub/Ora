@@ -1,0 +1,4 @@
+dataset_name: "Multi-view_Reasoning"
+tag: "blink_flex_groups"
+task: "blink_flex_multi_view_reasoning"
+include: _blink_flex_template.yaml

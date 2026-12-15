@@ -1,0 +1,41 @@
+{
+  "repository": "https://github.com/i2rt-robotics/i2rt",
+  "revision": "e46d04786a23bb0c32131000e5ad4c2ddc1bdad0",
+  "license": "MIT",
+  "files": {
+    "LICENSE": {
+      "source_url": "https://raw.githubusercontent.com/i2rt-robotics/i2rt/e46d04786a23bb0c32131000e5ad4c2ddc1bdad0/LICENSE",
+      "sha256": "7cd0a0224a287ebd6c45703eb6623d264c7810f8958d65de8f99e87ccd9f4891",
+      "size_bytes": 1073
+    },
+    "linear_d405.urdf": {
+      "source_url": "https://raw.githubusercontent.com/i2rt-robotics/i2rt/e46d04786a23bb0c32131000e5ad4c2ddc1bdad0/i2rt/robot_models/station/yam_station_linear_4310_d405/yam_station_linear_4310_d405.urdf",
+      "sha256": "5f7b5beee13c2df1986ac6e434c63e9fb9e381d33740d764556298a2a18919be",
+      "size_bytes": 23219
+    },
+    "linear_d405.xml": {
+      "source_url": "https://raw.githubusercontent.com/i2rt-robotics/i2rt/e46d04786a23bb0c32131000e5ad4c2ddc1bdad0/i2rt/robot_models/station/yam_station_linear_4310_d405/yam_station_linear_4310_d405.xml",
+      "sha256": "9d398a8bcc65269b63d0f589b8dc939c81a9228b692f0b4f3cb90801e4731a45",
+      "size_bytes": 17559
+    },
+    "README.md": {
+      "source_url": "https://raw.githubusercontent.com/i2rt-robotics/i2rt/e46d04786a23bb0c32131000e5ad4c2ddc1bdad0/i2rt/robot_models/station/yam_station_linear_4310_d405/README.md",
+      "sha256": "30cebe73141b2f8f3cd2791db72f7914fc436b5ed932a069bc1ab9a8ca3752e7",
+      "size_bytes": 4309,
+      "source_sha256": "c2cb31a9592f6fc4e4fa92214cb0b1d9708116de73cc1380c6af11595a62e528",
+      "processing": "Links to sibling directories point to the pinned upstream tree."
+    },
+    "d405_top_mount.stl": {
+      "derived_from": "d405_top.stl",
+      "source_sha256": "480453e27beb82122615d2f898623573bf50f202f54305c2407e69770c2ea173",
+      "sha256": "e7867b0c3066abe5083d24d504123f59de106ad8a32be80b884d9bea25afa3be",
+      "processing": "the D405 camera body (42 x 42 x 23 mm part) removed; the mount, bracket and screw blocks kept"
+    },
+    "d405_wrist_linear_4310_mount.stl": {
+      "derived_from": "d405_wrist_linear_4310.stl",
+      "source_sha256": "f01bcd92b447c3a44c1ad9345367628d4157fe4c07b545ccbf9bc4ae81115112",
+      "sha256": "d46a5f010180f70db37525efb97d05aeda9dd0d9fa3dbf3d13dc18537ce9f8ff",
+      "processing": "the D405 camera body (42 x 42 x 23 mm part) removed; the mount, bracket and screw blocks kept"
+    }
+  }
+}
