@@ -9,7 +9,7 @@ scripts/playground.sh --setup --gpus 0,1 --stations 6 --station-gpus 2,3
 
 | piece | what runs | tmux session | listens on (127.0.0.1 only) |
 |---|---|---|---|
-| model | `serving/sglang/cluster.sh`: one SGLang engine per `--gpus` GPU (data parallel), one `omni_yam.front`; or `--engine trt`: `scripts/serve_qwen35_trt_streaming.py` per server | `demo-model` / `demo-trt-<i>` | front `:18371`, engines `:18372..` + Unix sockets (TRT: `:18371+i`) |
+| model | `serving/sglang/cluster.sh`: one SGLang engine per `--gpus` GPU (data parallel), one `omni_yam.front`; or `--engine trt`: `scripts/serve_qwen35_trt_streaming.py` per server; or `--engine flashrt`: `serving/flashrt/run.sh` per model GPU | `demo-model` / `demo-trt-<i>` / `demo-flashrt-<i>` | front `:18371`, engines `:18372..` + Unix sockets (TRT, FlashRT: `:18371+i`) |
 | stations | `ora/playground/station_server.py --adapter abc_da`, one ABC MuJoCo sim per UI client, cameras on EGL (`--station-gpus`), the 3D view on Vulkan and as a viser scene | `demo-station-<i>` | `:8790+2i` (viser `+1`) |
 | prewarm | `ora/playground/tools/prewarm_scenes.py`: compiles task × robot × seed scenes into the shared cache | `demo-prewarm` | – |
 | web | `ora/playground/server.py`: UI + proxy, assigns each browser tab a free station and a model session | `demo-web` | `:8770` |
@@ -74,11 +74,13 @@ station's.
 | TRT and sim stations | `scripts/playground_setup.sh --trt` |
 | Sim stations using a remote server | `scripts/playground_setup.sh --station-only` |
 | Model server without stations | `scripts/playground_setup.sh --server-only` |
+| FlashRT server with sim stations and UI ([`serving/flashrt`](../serving/flashrt/README.md)); launch with `--engine flashrt` | `scripts/playground_setup.sh --flashrt` |
+| FlashRT model server without stations | `scripts/playground_setup.sh --server-only --flashrt` |
 | Real YAM station using a remote server | `scripts/playground_setup.sh --real` |
 
 Add `--precision mixed` for a mixed-precision model or `--voice` for dictation and spoken replies. The sim setup checks out the pinned `abc-rigor` submodule, installs `envs/abc-sim` from its lockfile, and builds the shared-scene helper. Setup logs are under `logs/setup-<step>.log`.
 
-The model-server setup downloads the selected policy and DFlash2 drafter to `MODELS_DIR`. Both engines accept `--precision bf16`, `fp8` or `mixed`. Mixed precision requires Blackwell GPUs. Use `--drafter none` for policy-only inference. Use `--checkpoint` and `--drafter` to select local model files. SGLang caches a converted drafter layout. TRT reads the distributed drafter layout directly.
+The model-server setup downloads the selected policy and DFlash2 drafter to `MODELS_DIR`. Both engines accept `--precision bf16`, `fp8` or `mixed`. Mixed precision requires Blackwell GPUs. FlashRT serves the released `fp8` and `mixed` pairs on its own list of cards and does not take BF16 weights ([serving/flashrt](../serving/flashrt/README.md#cards-and-checkpoints)). Use `--drafter none` for policy-only inference. Use `--checkpoint` and `--drafter` to select local model files. SGLang caches a converted drafter layout. TRT reads the distributed drafter layout directly.
 
 ## 2. Model server: many concurrent clients
 
@@ -319,7 +321,7 @@ that is already running. Without it the page falls back to `whisper-cli` and the
 
 Environment:
 
-- `CHECKPOINT`, `DRAFTER`, `TRT_CHECKPOINT` (as the flags), `SGLANG_PYTHON`, `ABC_PYTHON`, `TRT_PYTHON` (`--engine trt`);
+- `CHECKPOINT`, `DRAFTER`, `TRT_CHECKPOINT` (as the flags), `SGLANG_PYTHON`, `ABC_PYTHON`, `TRT_PYTHON` (`--engine trt`), `FLASHRT_PYTHON`, `FLASHRT_SOURCES` (`--engine flashrt`, which takes its checkpoints from the flags only);
 - `AGENT_UI_LOGS` (`./logs`);
 - `ABC_MJB_CACHE`, `ABC_MJB_MAX_GB`, `ABC_PREFETCH` (1), `ABC_PREFETCH_SLOTS`, `ABC_PREFETCH_JOBS`;
 - `VOICE_URL` (as `--voice`), `VOICE_PYTHON` (`envs/voice/.venv/bin/python`), `VOICE_GPU` (as `--voice-gpu`), `VOICE_PORT` (8779);

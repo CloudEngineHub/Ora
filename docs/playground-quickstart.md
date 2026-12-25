@@ -20,7 +20,7 @@ Real robot (the `real` preset), on the YAM box, with a model server at `ws://127
 scripts/playground.sh --setup --preset real --station-adapter yam_real --model ws://127.0.0.1:18371
 ```
 
-Select `--engine sglang` or `--engine trt` and `--precision bf16`, `fp8` or `mixed`. Mixed precision requires Blackwell GPUs.
+Select `--engine sglang` or `--engine trt` and `--precision bf16`, `fp8` or `mixed`. Mixed precision requires Blackwell GPUs. `--engine flashrt` serves the released `fp8` and `mixed` pairs, on the cards of [serving/flashrt](../serving/flashrt/README.md#cards-and-checkpoints).
 
 | Preset | Use | Cameras | Frames | Clock | Text T / k | Action T / k |
 |---|---|---|---|---|---|---|
@@ -69,6 +69,7 @@ scripts/playground_setup.sh                           # SGLang, FP8 sources, sim
 scripts/playground_setup.sh --trt --precision mixed   # TRT, mixed weights, simulation and UI
 scripts/playground_setup.sh --station-only            # Simulation and UI for a remote model
 scripts/playground_setup.sh --server-only --trt       # TRT model host
+scripts/playground_setup.sh --flashrt                 # FlashRT playground: playground.sh --engine flashrt (serving/flashrt/README.md)
 ```
 
 Setup installs the Python environments from their lockfiles, applies the verified SGLang streaming patch, builds the shared-scene helper and fetches the assets for abc-rigor revision `48701ce`. Each step logs to `logs/setup-<step>.log`. On the YAM box, run `scripts/playground_setup.sh --real` to install the hardware environment and select its CAN adapters and cameras.

@@ -423,8 +423,10 @@ DECODE = ("text_temperature", "text_top_k", "action_temperature", "action_top_k"
 # model -> client messages a recording station gets as record_event (= recording.REC_DOWN; this file runs standalone)
 REC_DOWN = {"route", "text_delta", "text_done", "action_chunk", "observation_status", "debug", "error", "episode_started",
             "episode_closed", "chat_started", "prefill_applied"}
-# the model's context is full (= suite.TOKEN_LIMIT: SGLang session budget; TRT fixed K/V capacity)
-CONTEXT_LIMIT = re.compile(r"context budget exhausted|remaining context|K/V capacity|resident K/V length")
+# the model's context is full (= suite.TOKEN_LIMIT: SGLang session budget; TRT fixed K/V capacity; FlashRT context)
+CONTEXT_LIMIT = re.compile(
+    r"context budget exhausted|remaining context|K/V capacity|resident K/V length|token_limit: context full"
+)
 REC_UP = (b"start_episode", b"user_chat", b"assistant_prefill", b"reset_episode", b"close_episode")
 
 

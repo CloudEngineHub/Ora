@@ -580,6 +580,9 @@ def validate_message(message: Mapping[str, Any]) -> MessageType:
             or action_temperature_max < 0
         ):
             raise ProtocolError("action_temperature_max must be finite and non-negative or None")
+        text_top_k_max = message.get("text_top_k_max")
+        if text_top_k_max is not None and (type(text_top_k_max) is not int or text_top_k_max < 1):
+            raise ProtocolError("text_top_k_max must be a positive integer or None")
         action_horizon = message["action_horizon"]
         if type(action_horizon) is not int or action_horizon <= 0:
             raise ProtocolError("action_horizon must be a positive integer")

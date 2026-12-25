@@ -1,0 +1,56 @@
+# Environment of the FlashRT native engine (serving/flashrt: serve.py, README.md).
+#
+# FlashRT's Ora program needs PyTorch (tensors, CUDA graphs, the CUDA 13 runtime its kernel library links against),
+# safetensors and tokenizers; the rest is what the ora package itself imports for the streaming server, as in the
+# repository's pyproject.toml. FlashRT and FlashRT-Nexus are not wheels here: envs/flashrt/install.sh checks them out
+# at the commits of sources.env and builds FlashRT's kernel library for the node's GPUs.
+
+[project]
+name = "ora-flashrt"
+version = "0.1.0"
+description = "Environment for Ora inference on the FlashRT native engine"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "torch>=2.12.1,<2.13",
+    "torchvision>=0.27.1,<0.28",
+    "huggingface_hub>=1.5,<2",
+    "numpy>=2.2.0",
+    "scipy>=1.17.0",
+    "pillow>=10.0.0",
+    "safetensors>=0.8.0",
+    "torchcodec>=0.15.0",
+    "pydantic>=2.12",
+    "fastapi>=0.121",
+    "uvicorn>=0.32",
+    "transformers>=5.14.1,<5.15",
+    "tokenizers>=0.22,<0.23",
+    "websockets>=13.0",
+    "msgpack>=1.0.0",
+    # Jetson AGX Thor: the CuTe DSL runtime of FlashRT's attention there (its thor-fa4 extra)
+    "nvidia-cutlass-dsl==4.5.1; platform_machine == 'aarch64'",
+    "quack-kernels==0.4.1; platform_machine == 'aarch64'",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu130" }
+torchvision = { index = "pytorch-cu130" }
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+
+[tool.uv]
+environments = [
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "sys_platform == 'linux' and platform_machine == 'aarch64'",
+]

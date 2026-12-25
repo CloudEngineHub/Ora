@@ -36,6 +36,7 @@ class SessionBase extends EventTarget {
       noThink: !!h.chat_reasoning_override, prefill: !!h.assistant_prefill, decode: !!h.decode_options_override,
       jpeg: !!h.jpeg_observations, turnOverride: !!h.action_turn_override, proprio: !!h.proprioception_options,
       videoSampling: !!h.chat_video_sampling, chunks: !!h.chat_attachment_chunks, actionTempMax: h.action_temperature_max ?? null,
+      textTopKMax: h.text_top_k_max ?? null,
     };
   }
   // Execution time of one chunk on the robot before the next observation (replan_stride rows at 30 Hz).
@@ -135,10 +136,14 @@ export class ModelSession extends SessionBase {
     });
     const started = await next();
     if (started.type === 'error') { this.fail(`${started.code}: ${started.message}`); throw new Error(started.message); }
+    // A fresh episode reuses turn IDs. Keep the transcript, but route replies only to this episode.
+    // A resumed relay keeps the same engine socket and skips this handshake.
+    this.byTurn.clear();
     this.handshook = true; this.wireShapes = hello.max_image_tokens ? cams : hello.camera_shapes;
   }
   // The host's engine socket was gone (offline longer than its grace): same session, new engine episode, carry on.
   async rehandshake() {
+    this.settle('disconnected');  // the old engine can no longer finish its open turns
     this.handshook = false; this.inflight = this.chatPending = this.prefillPending = null;
     try { await this.handshake(this.prompt); } catch (err) { return this.fail(`reconnect: ${err.message || err}`); }
     this.addTurn({ kind: 'system', text: 'Reconnected to the model (new episode context).', done: true, t0: performance.now() });
@@ -154,10 +159,11 @@ export class ModelSession extends SessionBase {
   }
   autoAdvance(enabled) { if (this.handshook) this.send('set_auto_advance', { enabled }); }
   // Sampling rides on EVERY observation / sensor-free chat, all four values (the UI's current ones; playground defaults
-  // 0.1/10/0.6/25), so the engine never falls back to its own --sampling. Action T is clamped to action_temperature_max.
+  // 0.1/10/0.6/25), so the engine never falls back to its own --sampling. Action T is clamped to action_temperature_max
+  // and text top-k to text_top_k_max: the server's limits apply to what is sent, also to values chosen before its hello.
   decodeValues() {
-    const o = this.options, m = this.caps.actionTempMax;
-    return { text_temperature: +o.textTemperature, text_top_k: Math.round(o.textTopK), action_temperature: m != null ? Math.min(+o.actionTemperature, m) : +o.actionTemperature, action_top_k: Math.round(o.actionTopK) };
+    const o = this.options, m = this.caps.actionTempMax, k = this.caps.textTopKMax;
+    return { text_temperature: +o.textTemperature, text_top_k: k != null ? Math.min(Math.round(o.textTopK), k) : Math.round(o.textTopK), action_temperature: m != null ? Math.min(+o.actionTemperature, m) : +o.actionTemperature, action_top_k: Math.round(o.actionTopK) };
   }
   decodeFields(textOnly = false) {
     const v = this.decodeValues(), out = { text_temperature: new F64(v.text_temperature), text_top_k: v.text_top_k };
@@ -268,7 +274,11 @@ export class ModelSession extends SessionBase {
   }
   async reset(opts = {}) { if (!this.handshook) return this.station.reset?.(opts); this.pause(); await this.waitIdle(); await this.station.reset?.(opts); this.send('reset_episode'); }
   close() { const ws = this.ws; if (this.handshook) { try { this.send('close_episode'); } catch { } } this.handshook = false; this.setState('closed'); this.ws = null; this.linkReady = null; setTimeout(() => ws?.close(), 300); }
-  fail(message) { this.inflight = null; this.handshook = false; this.chatPending = null; this.prefillPending = null; this.addTurn({ kind: 'error', text: message, done: true, t0: performance.now() }); this.setState('error'); }
+  // What ends an episode can come while a turn is open (the model declares the task done inside a reasoning turn, an
+  // error, a lost connection): its text_done or chunk will not follow. The turn keeps what it showed and is closed as
+  // cut, with the reason and without the reply or chunk event: it is not spoken, timed or acted on.
+  settle(reason, t = performance.now()) { for (const turn of this.turns) if (!turn.done) { Object.assign(turn, { done: true, cut: reason, tDone: t }); this.touch(turn); } }
+  fail(message) { this.inflight = null; this.handshook = false; this.chatPending = null; this.prefillPending = null; this.settle('disconnected'); this.addTurn({ kind: 'error', text: message, done: true, t0: performance.now() }); this.setState('error'); }
 
   receive(m) {
     const t = performance.now();
@@ -313,7 +323,7 @@ export class ModelSession extends SessionBase {
       }
       case 'text_done': {
         const turn = this.byTurn.get(m.turn_id); if (!turn) return;
-        turn.done = true; turn.tDone = t; this.recordTiming(turn); this.touch(turn); this.emit('reply', turn);
+        turn.done = true; turn.cut = null; turn.tDone = t; this.recordTiming(turn); this.touch(turn); this.emit('reply', turn);
         if (turn.kind === 'chat') {
           this.chatPending = null;
           if (this.resumeAfterChat) { this.resumeAfterChat = false; this.start(); }
@@ -323,7 +333,7 @@ export class ModelSession extends SessionBase {
       case 'action_chunk': {
         if (m.link) { this.link = m.link; this.emit('link', m.link); }
         const turn = this.byTurn.get(m.turn_id); if (!turn) return;
-        Object.assign(turn, { done: true, tDone: t, actions: m.actions, timing: m.timing, tokens: m.token_ids?.length });
+        Object.assign(turn, { done: true, cut: null, tDone: t, actions: m.actions, timing: m.timing, tokens: m.token_ids?.length });
         this.tok.live += m.token_ids?.length || 0;
         this.recordTiming(turn); this.touch(turn); this.emit('chunk', turn);
         this.inflight = null;
@@ -353,11 +363,14 @@ export class ModelSession extends SessionBase {
         if (m.reset) { this.tok = { in: this.tok.in == null ? null : 0, out: 0, live: 0 }; this.turns = []; this.byTurn.clear(); this.seq = 0; this.sent.clear(); this.lastSampling = this.samplingFrom = null; this.lastFrame = this.chatFrame = null; this.uploadGrounded = false; this.inflight = null; this.chatPending = null; this.emit('reset'); this.addTurn({ kind: 'system', text: 'Episode reset. Conversation cleared.', done: true, t0: t }); this.setState('ready'); }
         return;
       case 'episode_closed':
+        this.chatPending = null; this.resumeAfterChat = false; this.inflight = null; this.prefillPending = null;
+        this.settle(m.reason === 'task_done' ? 'task_done' : 'closed', t);
         this.addTurn({ kind: 'system', text: m.reason === 'task_done' ? 'Model declared the task done.' : 'Episode closed.', done: true, t0: t });
         this.handshook = false; this.setState('closed'); return;
       case 'error':
         // Turn-level errors keep the session; a protocol error is followed by a socket close (-> fail).
         this.chatPending = null; this.resumeAfterChat = false; this.inflight = null; this.prefillPending = null;
+        this.settle('error', t);  // (a turn that does finish after an error the session survives is whole again)
         this.addTurn({ kind: 'error', text: `${m.code}: ${m.message}`, done: true, t0: t });
         const running = this.running;
         if (this.running) this.pause();

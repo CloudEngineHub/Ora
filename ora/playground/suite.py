@@ -53,8 +53,11 @@ def revisions():
         return r.stdout.strip() or None
     return {"ora": git("rev-parse", "HEAD"), "abc_rigor_pinned": git("rev-parse", "HEAD:ora/external/abc-rigor"),
             "abc_rigor": git("-C", "ora/external/abc-rigor", "rev-parse", "HEAD")}
-# the model's context is full (SGLang session budget; TRT fixed K/V capacity): a task outcome, not an infra error
-TOKEN_LIMIT = re.compile(r"context budget exhausted|remaining context|K/V capacity|resident K/V length")
+# the model's context is full (SGLang session budget; TRT fixed K/V capacity; FlashRT context): a task outcome, not
+# an infra error
+TOKEN_LIMIT = re.compile(
+    r"context budget exhausted|remaining context|K/V capacity|resident K/V length|token_limit: context full"
+)
 
 
 def ports(spec):

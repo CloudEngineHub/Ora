@@ -249,6 +249,9 @@ class StreamingInferenceServer:
                     and bool(getattr(self._backend, "supports_chat_attachments_with_observation", False))
                 ),
                 action_temperature_max=self._backend.action_temperature_max,
+                # Optional, like the capabilities above: the largest text top-k a backend samples with at a
+                # temperature (it serves 1 to this value and refuses 0, no top-k). Not defined: no bound.
+                text_top_k_max=getattr(self._backend, "text_top_k_max", None),
                 debug_fields=True,
                 jpeg_observations=True,
             )

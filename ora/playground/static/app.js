@@ -579,6 +579,7 @@ const follow = () => { markCur(); if (ui.stick) tr().scrollTop = tr().scrollHeig
   new ResizeObserver(soon).observe(tr()); }
 // The reasoning panel sits flush under the message bar: it opens by itself when a reasoning turn starts, the one
 // button folds it (then a down triangle, "Expand reasoning"); "Reasoning..." shows top-left while anything generates.
+const finished = t => t.done && !t.cut;  // not a turn the end of the episode cut (protocol.js settle)
 const generating = s => !!s && (s.state === 'running' || !!s.chatPending || !!s.prefillPending || s.turns.some(t => !t.done && ['act', 'think', 'chat', 'prefill'].includes(t.kind)));
 // The status line over the transcript: "Reasoning... (Input … tokens · Output … tokens)" while the model generates, the counters alone after.
 function genStatus(gen = generating(S())) { const g = $('#gen-status'); g.classList.toggle('on', gen); $('#gen-label').hidden = !gen; g.hidden = !gen && !$('#timeline-stats').textContent; }
@@ -644,7 +645,8 @@ function turnEl(turn, old) {
     k === 'prefill' ? h('span', {}, `authored by ${turn.author}`) : null, k === 'chat' && turn.thinking === false ? h('span', { class: 'tag' }, 'no reasoning') : null, metrics(turn), thumbs(turn));
   add(el, head);
   const { think, pub, closed } = parseTurnText(turn.text || '', reasons(turn)), streaming = !turn.done;
-  if (k === 'prefill') { add(el, richText(turn.text, turn, 'reason')); add(head, turn.done ? h('span', {}, `applied · ${turn.tokens ?? '?'} tok`) : h('span', { class: 'spin' })); return el; }
+  if (turn.cut) add(head, h('span', { class: 'tag', title: 'The episode ended before this turn finished' }, turn.cut === 'task_done' ? 'task done' : 'cut off'));
+  if (k === 'prefill') { add(el, richText(turn.text, turn, 'reason')); add(head, turn.cut ? null : turn.done ? h('span', {}, `applied · ${turn.tokens ?? '?'} tok`) : h('span', { class: 'spin' })); return el; }
   const emptyThought = closed && !think;
   if (emptyThought) add(head, h('span', { class: 'tag', title: 'The reply opened and closed its reasoning without text' }, 'empty reasoning'));
   if (!emptyThought && (think !== null || (streaming && reasons(turn)))) {
@@ -712,12 +714,12 @@ const sampChip = a => a ? h('span', { class: 'samp' + (a.bad.length ? ' bad' : '
   + (a.adapt ? ` (base ${f2(a.base)}, adaptive ${a.adapt > 0 ? '+' : '−'}${f2(Math.abs(a.adapt))})` : '') + (a.sent ? `. Sent: ${f2(a.sent.tT)}/${a.sent.tK} · ${f2(a.sent.aT)}/${a.sent.aK}` : '') + (a.bad.length ? `. MISMATCH: ${a.bad.join('; ')}` : '') },
   `T ${f2(a.ap.aT)}${a.adapt ? (a.adapt > 0 ? '↑' : '↓') : ''}`) : null;
 function drawActGroup(g) {
-  const done = g.turns.filter(t => t.done), lat = done.map(t => t.tDone - t.t0), budget = S().execMs;
+  const done = g.turns.filter(finished), lat = done.map(t => t.tDone - t.t0), budget = S().execMs;
   const open = g.el.querySelector('details')?.open ?? false, last = g.turns[g.turns.length - 1];
   const rows = h('div', { class: 'act-rows' }, [...g.turns].reverse().slice(0, 80).map(t => h('div', { class: 'act-row', 'data-turn': t.localId, onmouseenter: () => hoverKey({ turn: t.localId }), onmouseleave: () => hoverKey(null) },
     h('span', { class: 'badge act' }, 'ACT'), h('code', {}, `action_chunk(obs=${t.obsSeq})`), h('span', {}, t.actions ? `${t.actions.shape?.join('×')}` : '…'), sampChip(t.sampling),
     t.timing ? h('span', { class: 'metrics' }, ['prepare_ms', 'generate_ms', 'decode_ms'].map(k => t.timing[k] != null ? h('span', {}, k.split('_')[0] + ' ', h('em', {}, ms(t.timing[k]))) : null)) : null,
-    h('span', { class: 'lat' + (t.done && t.tDone - t.t0 > budget ? ' over' : '') }, t.done ? ms(t.tDone - t.t0) : h('span', { class: 'spin' })))));
+    h('span', { class: 'lat' + (finished(t) && t.tDone - t.t0 > budget ? ' over' : '') }, t.cut ? 'cut off' : t.done ? ms(t.tDone - t.t0) : h('span', { class: 'spin' })))));
   const det = h('details', {}, h('summary', {}, h('span', { class: 'badge act' }, 'ACT'), h('span', { class: 'tool-l' }, `${done.length} action chunk${done.length === 1 ? '' : 's'}`),
     h('span', { class: 'metrics' }, h('span', {}, 'p50 ', h('em', {}, ms(p50(lat)))), h('span', {}, 'max ', h('em', {}, ms(lat.length ? Math.max(...lat) : null)))), sampChip(last.sampling ?? [...g.turns].reverse().find(t => t.sampling)?.sampling),
     g.turns.some(t => t.sampling?.bad.length) ? h('span', { class: 'samp bad' }, 'sampling mismatch') : null, last.done ? null : h('span', { class: 'spin' })), rows);
@@ -1149,14 +1151,15 @@ function stateAction() {
 }
 setInterval(() => { const st = S()?.station; if (st?.info?.hardware_lease && !$('#settings-pop').hidden && ui.fold?.stateaction && $('#sa-table')) st.hw('hardware').then(() => $('#sa-table')?.replaceWith(stateAction()[1]), () => {}); }, 200);
 function samplingControls() {  // the model always reasons before replies
-  const s = S(), o = s.options, off = !!s.hello && !s.caps.decode, max = s.caps.actionTempMax, D = s.defaults || SAMPLING_DEFAULTS;
+  const s = S(), o = s.options, off = !!s.hello && !s.caps.decode, max = s.caps.actionTempMax, kmax = s.caps.textTopKMax, D = s.defaults || SAMPLING_DEFAULTS;
   const sampler = (label, key, min, hi, step, isInt = false) => numField(label, key, o[key], { min, max: hi, step, off, dflt: o[key] === D[key],
     title: `Preset default ${D[key]}. Applies to the very next observation the model receives (the robot loop and reasoning repeats included).`,
     set: x => { o[key] = isInt ? Math.round(x) : x; s.pushSampling?.(); }, reset: { disabled: o[key] === D[key], on: () => { o[key] = D[key]; s.pushSampling?.(); renderSettings(); } } });
   return [h('h4', {}, 'Sampling'), off ? h('p', { class: 'note err' }, 'This model server does not accept sampling overrides: the session refuses to run on its own defaults.') : null,
-    sampler('Text temperature', 'textTemperature', 0, 2, 0.05), sampler('Text top-k', 'textTopK', 1, 100, 1, true),
+    sampler('Text temperature', 'textTemperature', 0, 2, 0.05), sampler('Text top-k', 'textTopK', 1, kmax ?? 100, 1, true),
     sampler('Action temperature', 'actionTemperature', 0, max ?? 2, 0.05), sampler('Action top-k', 'actionTopK', 1, 512, 1, true),
-    max != null && o.actionTemperature > max ? h('p', { class: 'note err' }, `Action temperature is clamped to the server max ${max}.`) : null, appliedSampling(s)];
+    max != null && o.actionTemperature > max ? h('p', { class: 'note err' }, `Action temperature is clamped to the server max ${max}.`) : null,
+    kmax != null && o.textTopK > kmax ? h('p', { class: 'note err' }, `Text top-k is clamped to the server max ${kmax}.`) : null, appliedSampling(s)];
 }
 const f2 = x => (x == null ? '—' : (+x).toFixed(2));
 // What the engine applied (its debug fields, per action turn) next to what went out: the proof a change took effect.

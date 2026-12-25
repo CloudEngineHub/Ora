@@ -85,7 +85,8 @@ class StreamingPolicyClient:
 
     async def start(self, prompt: str, *, sampling: dict | None = None, seed: int | None = None,
                     debug: bool = False, camera_shapes: Sequence[Sequence[int]] | None = None) -> None:  # fmt: skip
-        """Open the episode. ``sampling``: text/action temperature and top-k, sent with every observation."""
+        """Open the episode. ``sampling``: text/action temperature and top-k, sent with every observation. A server
+        may bound them (``action_temperature_max`` / ``text_top_k_max`` in its hello); it refuses a value outside."""
         if sampling and not self.hello.get("decode_options_override"):
             raise PolicyError("server does not accept per-session sampling overrides")
         self.session_id, self.sampling = f"{self.robot_id}-{uuid.uuid4().hex[:12]}", dict(sampling or {})

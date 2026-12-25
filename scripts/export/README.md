@@ -29,3 +29,14 @@ CUDA_VISIBLE_DEVICES=0 PYTHONPATH="$PWD" LD_LIBRARY_PATH="$PWD/envs/trtllm/.venv
   ora/tests/inference/test_trtllm_fp8_weights.py ora/tests/inference/test_trtllm_single_row_gemm.py \
   ora/tests/inference/test_trtllm_grouped_attention.py ora/tests/inference/test_trtllm_dflash_verify_gpu.py
 ```
+
+## FlashRT
+
+[FlashRT](../../serving/flashrt/README.md) serves the released FP8 and NVFP4 pairs as they are on RTX 5090 and RTX PRO 6000 Blackwell (NVFP4 pair), H100 / H200 (FP8 pair, or NVFP4), A100 / A800 and Jetson AGX Thor (NVFP4 pair): no export or engine build. The setup compiles its kernel library for the node's GPU, which needs the CUDA 13 toolkit (`nvcc`).
+
+```bash
+scripts/playground_setup.sh --server-only --flashrt   # the card's pair, the environment, the kernel library
+serving/flashrt/run.sh --gpu 0                        # add --robots N for N robots on this GPU
+```
+
+The server listens on `127.0.0.1:18371` and reports `ORA_NATIVE_READY` after startup. Attach the playground with `--model ws://127.0.0.1:18371`, as for a TensorRT server on another node.
