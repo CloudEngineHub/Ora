@@ -80,17 +80,13 @@ station's.
 
 Add `--precision mixed` for a mixed-precision model or `--voice` for dictation and spoken replies. The sim setup checks out the pinned `abc-rigor` submodule, installs `envs/abc-sim` from its lockfile, and builds the shared-scene helper. Setup logs are under `logs/setup-<step>.log`.
 
-The model-server setup downloads the selected policy and DFlash2 drafter to `MODELS_DIR`. Both engines accept `--precision bf16`, `fp8` or `mixed`. Mixed precision requires Blackwell GPUs. FlashRT serves the released `fp8` and `mixed` pairs on its own list of cards and does not take BF16 weights ([serving/flashrt](../serving/flashrt/README.md#cards-and-checkpoints)). Use `--drafter none` for policy-only inference. Use `--checkpoint` and `--drafter` to select local model files. SGLang caches a converted drafter layout. TRT reads the distributed drafter layout directly.
+The model-server setup downloads the selected policy and DFlash2 drafter to `MODELS_DIR`. Both engines accept `--precision bf16`, `fp8` or `mixed`. Mixed precision requires Blackwell GPUs. FlashRT serves the released `fp8` and `mixed` pairs on its own list of cards and does not take BF16 weights ([serving/flashrt](../serving/flashrt/README.md#cards-and-checkpoints)). Use `--drafter none` for policy-only inference. Use `--checkpoint` and `--drafter` to select local model files. SGLang and TRT load the released drafter directly.
 
 ## 2. Model server: many concurrent clients
 
 `--gpus 0,1` starts one engine per GPU. The front distributes sessions across engines. Each engine accepts `--max-clients` sessions (default 6). The FP8 preset uses a 131,072-token context and allows 2,048 text tokens per turn. The four 2,304-chunk ABC tasks can exhaust a 65,536-token budget.
 
-```
---quantization fp8 --dflash <converted drafter> --prefill-graph breakable --max-context-tokens 131072 --max-text-tokens 2048
---engine-json '{"enable_mixed_chunk": true}'
-OMNI_VISION_PREENCODE=0 OMNI_GDN_PREFILL_GRAPH=0 DFLASH_GUARD_V2=0 DFLASH_ACTION_SKIP=1 DFLASH_LIGHT_ACCEPT=1
-```
+SGLang reads precision from each checkpoint. It uses the upstream Ora streaming recipe for the detected GPU and enables private attention eviction for each robot. A standalone FP8 server accepts `--dflash .cache/models/dflash2-fp8 --max-context-tokens 131072 --max-text-tokens 2048`.
 
 Pass extra `serve.py` flags after `--`. To use a model server that is already running instead, give `--model ws://127.0.0.1:PORT`
 (repeatable: the first is preferred, the others are fallbacks). Weights and CUDA graphs take about 3–5 min. The stations

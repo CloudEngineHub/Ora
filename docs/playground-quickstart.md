@@ -32,7 +32,7 @@ Both presets serve 131,072 context tokens, 2,048 text tokens for each turn and F
 
 ## 1. Requirements
 
-- An x86-64 Linux GPU node with a CUDA 13 driver and toolkit. SGLang uses `nvcc` to build kernels on first launch. Set `CUDA_HOME` if the toolkit is outside `/usr/local/cuda-13.0` or `/usr/local/cuda`. The reference B200 run uses eight GPUs per node.
+- An x86-64 Linux GPU node with a CUDA 13 driver and toolkit. SGLang uses `nvcc` to build kernels on first launch. Set `CUDA_HOME` to select a specific toolkit or CUDA wheel. Otherwise, the robot and image launchers look for an executable `bin/nvcc` under `/usr/local/cuda-13.4`, `/usr/local/cuda-13.0` and `/usr/local/cuda`, in that order. If none is found, they leave `CUDA_HOME` unset for SGLang to discover CUDA. The reference B200 run uses eight GPUs per node.
 - Network access to Ora, its pinned abc-rigor submodule, the simulator assets and the Hugging Face model files.
 - Enough disk for the selected model precision, locked Python environments, sim assets and scene cache. Setup uses `apt-get` for missing system libraries. It supports root or passwordless `sudo` on Debian/Ubuntu.
 
@@ -58,7 +58,7 @@ Setup downloads the selected policy and optional DFlash2 drafter using the commi
 
 Each policy includes its chat template, processor and action codec. The quantized checkpoints include their weights and scales. `MODELS_DIR` defaults to `.cache/models`. Run `scripts/playground_setup.sh --models-only --precision fp8` to install one pair. Add `--skip-drafter` to download only the policy and serve it with `--drafter none`.
 
-For an alternative model cache, local/S3 exports, simulator asset mirror or prepared SGLang environment, copy `playground.env.example` to the gitignored `playground.env` and set the relevant variables. To use exports already on disk, pass `--checkpoint DIR --drafter DIR`. The packed NVFP4 drafter includes its calibration scales. A custom BF16 drafter used in mixed mode needs matching calibration.
+For an alternative model cache, local/S3 exports, simulator asset mirror or prepared SGLang environment, copy `playground.env.example` to the gitignored `playground.env` and set the relevant variables. To use exports already on disk, pass `--checkpoint DIR --drafter DIR`. The packed NVFP4 drafter includes its calibration scales. TRT needs matching calibration to run a custom BF16 drafter in mixed mode.
 
 The simulator verifies its downloads against the SHA-256 digests in the pinned abc-rigor manifest.
 
@@ -72,7 +72,7 @@ scripts/playground_setup.sh --server-only --trt       # TRT model host
 scripts/playground_setup.sh --flashrt                 # FlashRT playground: playground.sh --engine flashrt (serving/flashrt/README.md)
 ```
 
-Setup installs the Python environments from their lockfiles, applies the verified SGLang streaming patch, builds the shared-scene helper and fetches the assets for abc-rigor revision `48701ce`. Each step logs to `logs/setup-<step>.log`. On the YAM box, run `scripts/playground_setup.sh --real` to install the hardware environment and select its CAN adapters and cameras.
+Setup installs the Python environments from their lockfiles, verifies the pinned upstream SGLang revision, builds the shared-scene helper and fetches the assets for abc-rigor revision `48701ce`. Each step logs to `logs/setup-<step>.log`. On the YAM box, run `scripts/playground_setup.sh --real` to install the hardware environment and select its CAN adapters and cameras.
 
 ## 5. Start the playground
 
@@ -115,7 +115,7 @@ For `fp8`, SGLang uses native FP8 weights and activations in its quantized linea
 scripts/playground.sh --setup --engine trt --precision mixed --gpus 0 --trt-per-gpu 1 --stations 1
 ```
 
-SGLang converts the drafter to its serving layout in a local cache. TRT loads the original layout. If you supply a custom BF16 drafter for mixed precision, pass its calibration with `--draft-calibration FILE`.
+SGLang and TRT read the released DFlash2 directory directly. For a custom BF16 drafter in TRT mixed precision, pass its calibration with `--draft-calibration FILE`.
 
 ## 6. Open the UI
 
@@ -226,7 +226,7 @@ This stops the playground launched on this host with the default prefix `demo`. 
 | Problem | Cause | Action |
 |---|---|---|
 | `give --checkpoint ...` | The path has no `model.safetensors`. | Give the correct policy directory. |
-| `give --drafter ...` | The drafter has no `draft_vocab.safetensors`. | Give the original DFlash2 drafter, not a converted copy. |
+| `give --drafter ...` | The drafter is missing its config or weights. | Give the released DFlash2 directory. TRT also needs `draft_vocab.safetensors`. |
 | `playground Python not found` | The selected role’s environment is missing. | Rerun the launch with `--setup`, or supply the compatible interpreter for that role. |
 | `TRT_PYTHON ... not found` | The TRT environment is not installed. | Run `scripts/playground_setup.sh --trt`. |
 | `abc-rigor is at ..., the suite requires 48701ce5` | The submodule is at a different commit. | Run `git submodule update ora/external/abc-rigor`. |

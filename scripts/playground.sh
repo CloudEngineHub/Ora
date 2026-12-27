@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-click playground on one GPU node: model servers (SGLang: the BF16 policy + DFlash2 drafter, loaded as FP8 online,
+# One-click playground on one GPU node: model servers (SGLang: native Ora policy and DFlash2 drafter,
 # data parallel over --gpus, one front; or --engine trt: TRT-LLM servers as the reference eval's), N ABC sim
 # stations on the shared scene cache, the web UI, optionally a link command. --preset (ora/playground/presets.py)
 # sets the stations' cameras and sim clock (and a TRT server's camera contract); the UI and the suite send its frames
@@ -18,7 +18,7 @@
 #
 # Model: the policy and optional drafter installed for --precision bf16, fp8 or mixed. Use --checkpoint DIR
 # and --drafter DIR to override the selected files, or --drafter none to serve a policy alone. --trt-checkpoint DIR
-# selects a separate local policy for TRT. --draft-calibration FILE supplies scales for a custom BF16 drafter in mixed mode.
+# selects a separate local policy for TRT. --draft-calibration FILE supplies scales for a custom BF16 drafter in TRT mixed mode.
 # Options: --setup (run scripts/playground_setup.sh first: the venvs this launch needs, in parallel)
 #   · --preset abc-sim · --sim-clock lockstep|realtime (default the preset's: abc-sim lockstep; realtime = the
 #   reference's streaming eval) · --engine sglang|trt|flashrt · --gpus LIST (model GPUs; SGLang: one engine each;
@@ -37,8 +37,6 @@
 #   · --prefix demo · -- [extra serve.py args]
 #   · environment: PLAYGROUND_LOCK_SETUP=1 (a shared public deployment: the stations refuse camera, preset and sim-clock
 #     changes and the page shows them read-only) · PLAYGROUND_ENGINE_JSON / PLAYGROUND_ENGINE_ENV (more engine settings)
-#     · PLAYGROUND_ENGINE_PROFILE=fast (Blackwell only: FlashInfer attention, FA4 vision attention, CUDA graphs and the
-#       drafter shortcuts, about a quarter of the model time per action chunk; default reference: the eager settings)
 #     · PLAYGROUND_TASK_DISPLAY=0 (the task menu lists task ids in the catalog's own order: no display names, no
 #       postponed tasks last)
 #     · PLAYGROUND_USAGE_FILE (the web server keeps its visitor / session / token totals there; not shown to clients)
@@ -222,7 +220,10 @@ BLACKWELL=0
 if [ -n "$GPUS" ] && [ "$ENGINE" != flashrt ]; then  # validate the selected policy and drafter (FlashRT: its launcher does)
   c=$CKPT; [ "$ENGINE" = trt ] && c=$TCKPT
   [ -f "$c/model.safetensors" ] || fail "give --checkpoint /path/to/your/policy-bf16 or CHECKPOINT_URI in playground.env (no model.safetensors in '$c')"
-  [ "$DRAFT" = none ] || [ -f "$DRAFT/draft_vocab.safetensors" ] || fail "give --drafter /path/to/your/dflash2-bf16 or DRAFTER_URI in playground.env (the DFlash2 drafter with its draft_vocab.safetensors; '$DRAFT')"
+  if [[ $DRAFT != none ]]; then
+    [[ -f $DRAFT/config.json && -f $DRAFT/model.safetensors ]] || fail "give --drafter a DFlash2 checkpoint or none"
+    [[ $ENGINE != trt || -f $DRAFT/draft_vocab.safetensors ]] || fail "TRT needs $DRAFT/draft_vocab.safetensors"
+  fi
   c=$(realpath "$c")
   if [ "$ENGINE" = trt ]; then TCKPT=$c; else CKPT=$c; fi
   [ "$DRAFT" = none ] || DRAFT=$(realpath "$DRAFT")
@@ -232,7 +233,7 @@ if [ -n "$GPUS" ] && [ "$ENGINE" != flashrt ]; then  # validate the selected pol
   if [ "$PREC" = mixed ]; then
     ((BLACKWELL)) || fail "mixed NVFP4/FP8 requires a Blackwell GPU for every model server (got $capabilities)"
     [ -f "$c/hf_quant_config.json" ] || fail "mixed precision requires a calibrated NVFP4 policy (use $MDIR/policy-nvfp4)"
-    [[ $DRAFT == none ]] || CALIBRATION=$("$APY" "$OM/scripts/export/nvfp4/draft_calibration.py" "$c" "$DRAFT" ${CALIBRATION:+"$CALIBRATION"}) || fail "invalid draft calibration"
+    [[ $ENGINE != trt || $DRAFT == none ]] || CALIBRATION=$("$APY" "$OM/scripts/export/nvfp4/draft_calibration.py" "$c" "$DRAFT" ${CALIBRATION:+"$CALIBRATION"}) || fail "invalid draft calibration"
   elif [ -f "$c/hf_quant_config.json" ]; then
     fail "--precision $PREC needs BF16 source weights; $c is a quantized policy"
   fi
@@ -317,59 +318,21 @@ echo \"TRT_EXIT \${PIPESTATUS[0]} \$(date +%T): restarting in 3 s\" | tee -a $tl
   echo "model: ${#TRTS[@]} TRT servers on GPUs $GPUS ($TPG each) -> 127.0.0.1:$MPORT..$((MPORT + ${#TRTS[@]} - 1)), cameras $PCAMS"
 fi
 if [ -n "$GPUS" ] && [ "$ENGINE" = sglang ]; then
-  # SGLang's DFLASH reads the drafter in its own layout: a converted copy (config + mask embedding, weights linked)
+  # Native Ora reads the released policy and the drafter directly, each with its own precision metadata.
   draft_args=()
-  if [[ $DRAFT != none ]]; then
-    draft_cache=$ROOT/.cache/dflash2-sglang; mkdir -p "$draft_cache"
-    key=$({ stat -Lc '%d %i %s %y' "$DRAFT/model.safetensors"; sha256sum "$DRAFT/config.json" "$CKPT/tokenizer.json" \
-      "$OM/scripts/export/dflash2_to_sglang.py"; realpath "$DRAFT"; } | sha256sum | cut -c1-24)
-    SDRAFT=$draft_cache/$key
-    (flock -x 9
-     if [ ! -d "$SDRAFT" ]; then
-       tmp=$(mktemp -d "$draft_cache/build.XXXXXXXX"); trap 'rm -rf "$tmp"' EXIT
-       "$SPY" "$OM/scripts/export/dflash2_to_sglang.py" --src "$(realpath "$DRAFT")" --dst "$tmp" --target-tokenizer "$CKPT" >/dev/null \
-         && mv "$tmp" "$SDRAFT" || exit 1
-     fi) 9>"$draft_cache/$key.lock" || fail "converting --drafter $DRAFT for SGLang"
-    draft_args=(--dflash "$SDRAFT")
-  fi
-  quant=(); [ "$PREC" = fp8 ] && quant=(--quantization fp8)
-  model_env=("PLAYGROUND_PRECISION=$PREC"); graph=breakable; engine_json='{"enable_mixed_chunk":true}'
+  [[ $DRAFT == none ]] || draft_args=(--dflash "$DRAFT")
+  # Clear any stale tmux setting when run.sh should discover the toolkit.
+  model_env=("PLAYGROUND_PRECISION=$PREC" "CUDA_HOME=${CUDA_HOME:-}")
+  engine_json="{${PLAYGROUND_ENGINE_JSON:-}}"
   # PLAYGROUND_ENGINE_THREADS: cap each engine's CPU thread pools (a container with a small thread budget)
   [ -z "${PLAYGROUND_ENGINE_THREADS:-}" ] || for v in OMP MKL OPENBLAS NUMEXPR RAYON; do model_env+=("${v}_NUM_THREADS=$PLAYGROUND_ENGINE_THREADS"); done
-  case ${PLAYGROUND_ENGINE_PROFILE:-reference} in reference | normal) FAST=0 ;; fast) FAST=1 ;; *) fail "PLAYGROUND_ENGINE_PROFILE is reference (default) or fast" ;; esac
-  if ((BLACKWELL && !FAST)); then
-    # The B200 reference uses eager Triton attention. The H200 graph shortcuts require a captured drafter sampler.
-    graph=off
-    # A first launch compiles FlashInfer's top-k kernels inside the scheduler during warmup.
-    engine_json='{"attention_backend":"triton","enable_mixed_chunk":true,"watchdog_timeout":1800,"cuda_graph_config":{"decode":{"backend":"disabled"},"prefill":{"backend":"disabled"}}}'
-    model_env+=("DFLASH_GDN_FOLD=${DFLASH_GDN_FOLD:-0}" "DFLASH_TAIL_GRAPH=${DFLASH_TAIL_GRAPH:-0}"
-      "DFLASH_APPEND_GRAPH=${DFLASH_APPEND_GRAPH:-0}" "DFLASH_SHORT_BLOCK=${DFLASH_SHORT_BLOCK:-0}"
-      "DFLASH_ACTION_SKIP=${DFLASH_ACTION_SKIP:-0}" "OMNI_VISION_GRAPH=${OMNI_VISION_GRAPH:-0}"
-      "SGLANG_FORCE_FP8_MARLIN=${SGLANG_FORCE_FP8_MARLIN:-0}")
-  else
-    model_env+=("DFLASH_ACTION_SKIP=${DFLASH_ACTION_SKIP:-1}")
-    if ((BLACKWELL)); then  # PLAYGROUND_ENGINE_PROFILE=fast: FlashInfer attention, FA4 vision attention, CUDA graphs, drafter shortcuts
-      model_env+=("OMNI_ATTENTION_BACKEND=${OMNI_ATTENTION_BACKEND:-flashinfer}" "OMNI_VISION_ATTENTION=${OMNI_VISION_ATTENTION:-fa4}")
-      # with the NVFP4 drafter its tail / append graphs fault under concurrent load (CUDA illegal memory access): off
-      [ "$PREC" != mixed ] || model_env+=("DFLASH_TAIL_GRAPH=${DFLASH_TAIL_GRAPH:-0}" "DFLASH_APPEND_GRAPH=${DFLASH_APPEND_GRAPH:-0}")
-    fi
-  fi
-  if [ "$PREC" = mixed ]; then
-    quant=(--quantization modelopt_fp4)
-    model_env+=("SGLANG_EXTERNAL_MODEL_PACKAGE=ora_sglang_mixed" "MIXED_DRAFT_CALIBRATION=$CALIBRATION"
-      "SGLANG_DISABLE_SILU_FP4_QUANT_FUSION=1" "SGLANG_FLASHINFER_CUTEDSL_NVFP4_W4A16=0" "SGLANG_FLASHINFER_NVFP4_PER_TOKEN_ACTIVATION=0")
-  fi
-  # PLAYGROUND_ENGINE_JSON: more engine settings, as JSON members ('"prefill_decode_interval": 5'); PLAYGROUND_ENGINE_ENV:
-  # more engine environment ("OMNI_VISION_PER_REQUEST=0"); both win over the defaults above
-  [ -z "${PLAYGROUND_ENGINE_JSON:-}" ] || engine_json="${engine_json%\}},$PLAYGROUND_ENGINE_JSON}"
   # shellcheck disable=SC2206
   [ -z "${PLAYGROUND_ENGINE_ENV:-}" ] || model_env+=($PLAYGROUND_ENGINE_ENV)
   mlog=$LOGS/$PREFIX-model.log; : >"$mlog"; sa=""; ((${#SERVE_ARGS[@]})) && sa=$(q "${SERVE_ARGS[@]}")
   tmux new -d -s "$PREFIX-model" "export PATH=$(dirname "$SPY"):\$PATH; cd $(q "$OM/serving/sglang") && \
-OMNI_VISION_PREENCODE=0 OMNI_GDN_PREFILL_GRAPH=0 DFLASH_GUARD_V2=0 DFLASH_LIGHT_ACCEPT=1 \
 env $(q "${model_env[@]}") SGLANG_PYTHON=$(q "$SPY") ${YAM_DEPS:+YAM_DEPS=$(q "$YAM_DEPS")} OMNI_LOG_DIR=$(q "$LOGS/$PREFIX-model") \
 $MPIN ./cluster.sh $(q "$CKPT" "$GPUS" "$MPORT" - --max-clients "$MAXC" --max-context-tokens "$CTX" --max-text-tokens "$PTXT" \
-"${quant[@]}" "${draft_args[@]}" --prefill-graph "$graph" --engine-json "$engine_json") $sa 2>&1 | tee $mlog"
+"${draft_args[@]}" --engine-json "$engine_json") $sa 2>&1 | tee $mlog"
   MODELS=("ws://127.0.0.1:$MPORT" ${MODELS[@]+"${MODELS[@]}"})
   echo "model: GPUs $GPUS -> front 127.0.0.1:$MPORT ($PREC, ${CTX} ctx, $MAXC clients/engine; log $mlog)"
 fi

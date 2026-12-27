@@ -19,6 +19,7 @@ from scripts.eval.publish_lmms_result import publish
 
 ROOT = Path(__file__).resolve().parents[2]
 TASK_DIR = ROOT / "scripts/eval/lmms-tasks"
+LOCAL_PREFIX = Path("/usr/local")
 ORA_POLICIES = {"bf16": "policy", "fp8": "policy-fp8", "mixed": "policy-nvfp4"}
 TASKS = (
     "erqa",
@@ -162,15 +163,21 @@ def server_command(args, checkpoint, env, scratch):
         flags.append("--allow-recurrent-approximation")
     else:
         python = Path(env.get("SGLANG_PYTHON", ROOT / "envs/sglang/.venv/bin/python"))
-        cuda = env.get("CUDA_HOME") or (
-            "/usr/local/cuda-13.0" if Path("/usr/local/cuda-13.0/bin/nvcc").exists() else "/usr/local/cuda"
-        )
+        if not env.get("CUDA_HOME"):
+            env.pop("CUDA_HOME", None)
+            for name in ("cuda-13.4", "cuda-13.0", "cuda"):
+                nvcc = LOCAL_PREFIX / name / "bin/nvcc"
+                if nvcc.is_file() and os.access(nvcc, os.X_OK):
+                    env["CUDA_HOME"] = str(LOCAL_PREFIX / name)
+                    break
+        path = [str(python.parent), env["PATH"]]
+        if cuda := env.get("CUDA_HOME"):
+            path.insert(0, f"{cuda}/bin")
         env.update(
             SGLANG_DISTRIBUTED_INIT_METHOD_OVERRIDE=(scratch / "store").as_uri(),
             SGLANG_HOST_IP="127.0.0.1",
             HOST_IP="127.0.0.1",
-            CUDA_HOME=cuda,
-            PATH=os.pathsep.join((str(python.parent), f"{cuda}/bin", env["PATH"])),
+            PATH=os.pathsep.join(path),
         )
     return [
         python,

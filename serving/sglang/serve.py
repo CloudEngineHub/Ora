@@ -15,16 +15,16 @@ Usage (from the ora repo root, in the envs/sglang environment):
 import argparse
 import asyncio
 import contextlib
-import os
 import hashlib
 import json
 import logging
+import os
+import random
 import sys
-import threading
 import time
 import uuid
-from pathlib import Path
 from dataclasses import dataclass, replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -170,16 +170,15 @@ class Policy:
         self.newline_token_id = single("\n")
         self.image_token_id = single("<|image_pad|>")
         self.video_token_id = single("<|video_pad|>")
-        used = {self.protocol.think_token_id, self.protocol.stop_token_id, self.protocol.done_token_id,
-                *(t for slot in self.protocol.action_schedule for t in slot)}  # fmt: skip
-        self.terminal_id = next(t for t in range(self.protocol.text_vocabulary_size, len(tok)) if t not in used)
+        # After a retained turn this pending token opens the next user message.
+        self.terminal_id = single("<|im_start|>")
         # ends an action turn whose repeat guard fired (FastProtocolProcessor); never allowed in text rows
         self.terminal_b_id = single("<|vision_pad|>")
         self.reply_start_id = tok.encode("<think>\n\n</think>\n\n", add_special_tokens=False)[-1]
         self.hidden_size = self.adapter._hf_config.text_config.hidden_size
         self.tokenizer = tok
-        from ora.inference.streaming.trt_backend import Qwen35AdapterActionDecoder, Qwen35AdapterObservationEncoder
         import ora.inference.streaming.trt_backend as trt
+        from ora.inference.streaming.trt_backend import Qwen35AdapterActionDecoder, Qwen35AdapterObservationEncoder
 
         trt.install_exact_cuda_resize = _install_exact_cuda_resize  # transformers>=5.19 calls resize(images=...)
 
@@ -194,13 +193,22 @@ class Policy:
                 key = (mm_token_type_ids.numpy().tobytes(), tuple(image_grid_thw_cpu.reshape(-1).tolist()))
                 pos = self._positions.get(key)
                 if pos is None:
-                    pos = compute_mrope_positions(input_ids_cpu, mm_token_type_ids, image_grid_thw_cpu,
-                                                  spatial_merge_size=self._adapter._hf_config.vision_config.spatial_merge_size)
+                    pos = compute_mrope_positions(
+                        input_ids_cpu,
+                        mm_token_type_ids,
+                        image_grid_thw_cpu,
+                        spatial_merge_size=self._adapter._hf_config.vision_config.spatial_merge_size,
+                    )
                     pos = (pos - pos.min()).reshape(3, -1).long()
                     self._positions[key] = pos
                 mean, std = self._adapter._image_stats
-                pixels = None if not image_grid_thw_cpu.numel() else normalize_uint8_pixels(
-                    pixel_values.to(self._device, non_blocking=True), torch.bfloat16, mean, std)
+                pixels = (
+                    None
+                    if not image_grid_thw_cpu.numel()
+                    else normalize_uint8_pixels(
+                        pixel_values.to(self._device, non_blocking=True), torch.bfloat16, mean, std
+                    )
+                )
                 if not image_grid_thw_cpu.numel():  # text-only chat follow-up
                     return PreparedTurn(input_ids_cpu.long(), pos, None, None)
                 return PreparedTurn(input_ids_cpu.long(), pos, pixels, image_grid_thw_cpu.long())
@@ -229,7 +237,7 @@ class Policy:
         ids = prepared["input_ids"].reshape(-1).long()
         if chat.enable_thinking:
             scaffold = self.tokenizer.encode("<think>\n", add_special_tokens=False)
-            if ids[-len(scaffold):].tolist() != scaffold:
+            if ids[-len(scaffold) :].tolist() != scaffold:
                 raise ValueError("language chat prefix must end with the open thinking scaffold")
             end, force = ids.numel() - len(scaffold), None
         else:
@@ -241,7 +249,9 @@ class Policy:
         # training K/V lifetimes (TRT media prefix): a video's temporal patches but the last leave attention after
         # their own step. Adjacent kept steps are one segment; the last (kept) segment is the generation request.
         segments = []
-        for begin, stop, kept in eviction_step_ranges(prepared["eviction_step_ids"][:end], prepared["eviction_preserved"][:end]):
+        for begin, stop, kept in eviction_step_ranges(
+            prepared["eviction_step_ids"][:end], prepared["eviction_preserved"][:end]
+        ):
             if kept and segments and segments[-1][2]:
                 segments[-1][1] = stop
             else:
@@ -268,13 +278,18 @@ class Policy:
             cuts = torch.tensor([0, *(t * h * w for t, h, w in grids)]).cumsum(0).tolist()
             return iter([(rows[a:b], g) for a, b, g in zip(cuts[:-1], cuts[1:], grids, strict=True)]), per
 
-        (images, per_i), (videos, per_v) = items(pixels, grid, self.image_token_id), items(frames, vgrid, self.video_token_id)
+        (images, per_i), (videos, per_v) = (
+            items(pixels, grid, self.image_token_id),
+            items(frames, vgrid, self.video_token_id),
+        )
 
         def take(source, per, n):  # the items whose placeholders are the next n tokens
             rows, grids = [], []
             while n > 0:
                 r, g = next(source)
-                rows.append(r); grids.append(g); n -= r.shape[0] // per  # noqa: E702
+                rows.append(r)
+                grids.append(g)
+                n -= r.shape[0] // per  # noqa: E702
             if n:
                 raise ValueError("an eviction step splits a media item")
             return (torch.cat(rows), torch.tensor(grids)) if rows else (None, None)
@@ -313,9 +328,12 @@ class Policy:
         bare_ids, full_ids = tok.encode(bare, add_special_tokens=False), tok.encode(full, add_special_tokens=False)
         if not full.startswith(bare) or full_ids[: len(bare_ids)] != bare_ids:
             raise ValueError("authored assistant template must extend the bare assistant header")
-        suffix = full_ids[len(bare_ids):]
-        if not suffix or suffix[0] != self.protocol.think_token_id or suffix[-2:] != [self.protocol.stop_token_id,
-                                                                                       self.newline_token_id]:
+        suffix = full_ids[len(bare_ids) :]
+        if (
+            not suffix
+            or suffix[0] != self.protocol.think_token_id
+            or suffix[-2:] != [self.protocol.stop_token_id, self.newline_token_id]
+        ):
             raise ValueError("authored assistant must have the canonical thinking and turn closure")
         if len(suffix) - 1 > max_text_tokens:
             raise ValueError("authored assistant exceeds max_text_tokens")
@@ -337,26 +355,30 @@ class FastProtocolProcessor:
     guard ends the turn on the second terminal token so the host learns it without a side channel).
     """
 
+    supports_uncommitted_output_ids = True
+
     def __call__(self, logits, custom_param_list):
         import builtins
         import json
-        import random
 
         import torch
+        from sglang.srt.sampling.custom_logit_processor import output_ids_with_uncommitted
 
         cache = builtins.__dict__.setdefault("_omni_protocol_cache", {})
         rows, scale, topk, forced, guards, terminals = [], [], [], [], [], []
         for i, params in enumerate(custom_param_list):
-            key = params["one_model_protocol"]
+            key = (params["one_model_protocol"], tuple(params["suffix"]))
             entry = cache.get((key, logits.device, logits.shape[-1]))
             if entry is None:
-                p = json.loads(key)
+                p = json.loads(key[0])
                 slots = p["action_schedule"]
-                vocab, text_vocab, think, stop, done = (p["vocabulary_size"], p["text_vocabulary_size"],
-                                                        p["think_token_id"], p["stop_token_id"], p["done_token_id"])  # fmt: skip
+                text_vocab = p["text_vocabulary_size"]
+                think, stop, done = p["think_token_id"], p["stop_token_id"], p["done_token_id"]
+                if logits.shape[-1] < p["vocabulary_size"]:
+                    raise ValueError("Serving logits do not cover the checkpoint vocabulary.")
                 route = [think, *slots[0]] + ([done] if done is not None else [])
                 newline, terminal, terminal_b = params["suffix"]
-                text = [t for t in range(text_vocab) if t != terminal_b]
+                text = [t for t in range(text_vocab) if t not in (terminal, terminal_b)]
                 text_done = text + ([done] if done is not None and done >= text_vocab else [])
                 # rows: 0 route, 1 text, 1+k action slot k, then forced <|im_end|>, "\n", terminal; n+4 chat text
                 # (no task completion), n+5 action slot 0 alone (route-level repeat replacement)
@@ -368,7 +390,7 @@ class FastProtocolProcessor:
                 cache[(key, logits.device, logits.shape[-1])] = entry
             table, think, stop, n, terminal_b = entry
             req = params["__req__"]
-            out = list(req.output_ids)
+            out = list(output_ids_with_uncommitted(req, params))
             text_t, text_k, action_t, action_k = params["sampling"]  # request temperature is 1: scaling lives here
             force, guard = params.get("force"), params.get("guard")
             if not out:
@@ -392,9 +414,11 @@ class FastProtocolProcessor:
                 row, t, k = (n + 4 if params.get("chat") else 1), text_t, text_k
             if t <= 0:
                 t, k = 1.0, 1
-            rows.append(row); scale.append(1.0 / t); topk.append(k if k > 0 else 0)
+            rows.append(row)
+            scale.append(1.0 / t)
+            topk.append(k if k > 0 else 0)
         m = len(rows)
-        host = torch.tensor([*rows, *scale, *topk], dtype=torch.float32, pin_memory=True)
+        host = torch.tensor([*rows, *scale, *topk], dtype=torch.float32, pin_memory=logits.is_cuda)
         dev = host.to(logits.device, non_blocking=True)  # one H2D copy, no host sync
         index, inv_t, k = dev[:m].long(), dev[m : 2 * m], dev[2 * m :].long()
         logits.masked_fill_(table.index_select(0, index), -torch.inf).mul_(inv_t[:, None])
@@ -413,11 +437,10 @@ class FastProtocolProcessor:
             p_prev = sub.float().softmax(-1).gather(1, prev[:, None])[:, 0].tolist()
             greedy = sub.argmax(-1).tolist()
             for j, ((i, s, token, req, prefix), p, a) in enumerate(zip(guards, p_prev, greedy)):
-                fired = a == token if s == 0 else random.random() < p
-                base = getattr(req, "_req", req)
-                memo = getattr(base, "_omni_guard", None)
+                fired = a == token if s == 0 else custom_param_list[i]["guard_draw"] < p
+                memo = getattr(req, "_ora_guard", None)
                 if memo is None:
-                    memo = base._omni_guard = {}
+                    memo = req._ora_guard = {}
                 memo[prefix] = fired
                 if not fired:  # TRT: the kept candidate is p conditioned on != previous token (no top-k recompute)
                     logits[i, token] = -torch.inf
@@ -431,8 +454,7 @@ class FastProtocolProcessor:
                     r.masked_fill_(r < r.topk(kk).values[-1], -torch.inf)
                 logits[i] = r
         for i, req, prefix in terminals:
-            base = getattr(req, "_req", req)
-            if getattr(base, "_omni_guard", {}).get(prefix, False):
+            if getattr(req, "_ora_guard", {}).get(prefix, False):
                 logits[i].fill_(-torch.inf)
                 logits[i, terminal_b] = 0.0
         for i, token in forced:
@@ -450,10 +472,9 @@ class FastProtocolProcessor:
 class EngineSession:
     """One episode's private SGLang streaming session: recurrent (GDN) state plus evicted attention history.
 
-    One request per turn. The turn ends with forced `<|im_end|> \\n D`: the decode steps (CUDA graphs) consume
-    `<|im_end|>` and `\\n` into the recurrent state and attention, the terminal D stops the request unconsumed and
-    is dropped, and the same request commits the eviction (an action turn leaves attention; reasoning stays).
-    Needs overlay/sitecustomize.py in the scheduler process. No token trace, logprobs or pixel copies are kept.
+    Each sampled turn ends in im_end, newline and a stop token. A retained
+    reply leaves im_start pending in SGLang. The next prompt supplies its
+    remaining tokens and positions. Eviction discards the pending token too.
     """
 
     def __init__(self, engine, cfg, protocol, processor: str, terminals: tuple[int, int], session_id: str,
@@ -466,6 +487,7 @@ class EngineSession:
         self.custom_params = {"one_model_protocol": protocol.model_dump_json(),
                               "suffix": [cfg.newline_token_id, *terminals]}  # fmt: skip
         self.resident_tokens = self.next_position = self.turn = 0
+        self.pending_header = False
         # exact session token counts (len of what each request fed / generated; the engine's meta_info agrees):
         # input = tokens fed to the model (vision placeholders + state + text; the resident prefix is not re-fed),
         # output = the turn's generated tokens (action codes, or reasoning / reply text incl. <|im_end|>; not the
@@ -475,69 +497,118 @@ class EngineSession:
     async def open(self) -> None:
         from sglang.srt.managers.io_struct import OpenSessionReqInput
 
-        await self.engine.tokenizer_manager.open_session(OpenSessionReqInput(
-            session_id=self.session_id, capacity_of_str_len=1 << 30, streaming=True, attention_eviction=True), None)  # fmt: skip
+        request = OpenSessionReqInput(
+            session_id=self.session_id, capacity_of_str_len=1 << 30, streaming=True, attention_eviction=True
+        )
+        opened = await self.engine.tokenizer_manager.open_session(request, None)
 
-    async def generate(self, prepared, sampling_rule, *, force: int | None = None, chat: bool = False,
-                       guard: list[int] | None = None, prefill: bool = False, base: int | None = None,
-                       evict: bool = False) -> tuple[str, list[int], bool]:
-        """One turn. ``force``: route token forced (reasoning/direct reply); ``chat``: operator reply (no task
-        completion); ``guard``: [slot, *previous action tokens]; ``prefill``: feed only (the one forced token is dropped);
-        ``base``: position origin (media chat segments share one); ``evict``: a prefill whose tokens leave attention.
-        Returns (kind, tokens, repeat guard fired)."""
+        if opened != self.session_id:
+            raise RuntimeError("SGLang rejected the attention-eviction session")
+
+    async def generate(
+        self,
+        prepared,
+        sampling_rule,
+        *,
+        force: int | None = None,
+        chat: bool = False,
+        guard: list[int] | None = None,
+        prefill: bool = False,
+        base: int | None = None,
+        evict: bool = False,
+    ) -> tuple[str, list[int], bool]:
+        """Append a full turn or one segment of a media prompt at a shared position origin."""
         ids = prepared.input_ids.tolist()
         positions = prepared.position_ids.reshape(3, -1) + (self.next_position if base is None else base)
-        available = self.cfg.max_context_tokens - self.resident_tokens - len(ids)
-        if available < self.n_slots + 3:
+        prompt_len = len(ids)
+        prompt_end = int(positions.max()) + 1
+        available = self.cfg.max_context_tokens - self.resident_tokens - prompt_len
+        if available < (0 if prefill else self.n_slots + 3):
             raise RuntimeError("context budget exhausted: the episode must be reset")
-        sampling = {"temperature": 1.0, "top_p": 1.0, "top_k": -1,
-                    "max_new_tokens": 1 if prefill else min(self.cfg.max_text_tokens + 2, available),
-                    "stop_token_ids": [force] if prefill else self.stop_ids,
-                    "stop_token_ids_only": True, "custom_params": {**self.custom_params, "sampling": sampling_rule,
-                                                                   "force": force, "chat": chat, "guard": guard}}  # fmt: skip
-        if self.engine.server_args.enable_deterministic_inference:
-            digest = hashlib.sha256(f"{self.seed}:{self.turn}".encode()).digest()
-            sampling["sampling_seed"] = int.from_bytes(digest[:8], "little") % (1 << 63)
-        # evict_attention_to=-1-R: committed by this request (overlay): reasoning keeps everything, an action -> R
+        if self.pending_header:
+            if not ids or ids[0] != self.terminal_id or positions[:, 0].tolist() != [self.next_position] * 3:
+                raise ValueError("A retained reply must be followed by its matching im_start header")
+            # Keep the original coordinates. SGLang already has the header at next_position.
+            ids, positions = ids[1:], positions[:, 1:]
+        session = {"id": self.session_id, "mrope_positions": positions.tolist()}
+        if prefill:
+            sampling = {"max_new_tokens": 0}
+            if evict:
+                session["evict_attention_to"] = self.resident_tokens
+        else:
+            session["evict_attention_to"] = self.resident_tokens
+            session["evict_attention_keep_first_token_ids"] = [self.protocol.think_token_id if force is None else force]
+            params = {**self.custom_params, "sampling": sampling_rule, "force": force, "chat": chat, "guard": guard}
+            sampling = {
+                "temperature": 1.0,
+                "top_p": 1.0,
+                "top_k": -1,
+                "max_new_tokens": min(self.cfg.max_text_tokens + 2, available),
+                "stop_token_ids": self.stop_ids,
+                "stop_token_ids_only": True,
+                "custom_params": params,
+            }
+            if self.engine.server_args.enable_deterministic_inference:
+                digest = hashlib.sha256(f"{self.seed}:{self.turn}".encode()).digest()
+                sampling["sampling_seed"] = int.from_bytes(digest[:8], "little") % (1 << 63)
+            if guard is not None:
+                # One draw per request, independent of rejected draft rows and batch order.
+                params["guard_draw"] = random.Random(sampling.get("sampling_seed")).random()
         # one processor_output item carries every modality; the engine's loader also wants a list for each placeholder
         # kind it meets: with camera images the item rides image_data (video_data: an empty item), else video_data
         item = lambda **media: [{"format": "processor_output", "input_ids": ids, **media}]  # noqa: E731
         images, video = None, prepared.video and item(**prepared.video)
         if prepared.pixel_values is not None:
-            images = item(pixel_values=prepared.pixel_values, image_grid_thw=prepared.image_grid_thw, **(prepared.video or {}))
+            images = item(
+                pixel_values=prepared.pixel_values, image_grid_thw=prepared.image_grid_thw, **(prepared.video or {})
+            )
             video = prepared.video and item()
         out = await self.engine.async_generate(
-            rid=f"{self.session_id}:{self.turn}", input_ids=ids, sampling_params=sampling,
-            image_data=images, video_data=video or None,
-            session_params={"id": self.session_id, "mrope_positions": positions.tolist(), "capture_visual_features": False,
-                            "evict_attention_to": -1 - self.resident_tokens},
-            custom_logit_processor=self.processor,
-        )  # fmt: skip
+            rid=f"{self.session_id}:{self.turn}",
+            input_ids=ids,
+            sampling_params=sampling,
+            image_data=images,
+            video_data=video or None,
+            session_params=session,
+            custom_logit_processor=None if prefill else self.processor,
+        )
         generated = list(out["output_ids"])
-        if out["meta_info"]["finish_reason"]["type"] not in ("stop", "length") or not generated:
-            raise RuntimeError(f"generation failed: {out['meta_info']['finish_reason']}")
+        reason = out["meta_info"]["finish_reason"]
+        if reason["type"] not in ("stop", "length") or bool(generated) == prefill:
+            raise RuntimeError(f"generation failed: {reason}")
         fired = False
-        if force is None and generated[0] in self.action_first:
-            if len(generated) != self.n_slots + 3 or generated[-1] not in (self.terminal_id, self.terminal_b_id):
+        self.pending_header = False
+        if prefill:
+            kind, tokens = "text", []
+        elif force is None and generated[0] in self.action_first:
+            if (
+                len(generated) != self.n_slots + 3
+                or generated[-3:-1] != [self.protocol.stop_token_id, self.cfg.newline_token_id]
+                or generated[-1] not in (self.terminal_id, self.terminal_b_id)
+            ):
                 raise RuntimeError("action turn did not finish its slots and forced suffix")
             kind, tokens, fired = "action", generated[: self.n_slots], generated[-1] == self.terminal_b_id
-        elif prefill:  # the forced <think> is the one unconsumed token: the whole input stays resident
-            kind, tokens = "text", generated
         elif generated[-1] == self.protocol.done_token_id:
             kind, tokens = "done", generated
         elif generated[-1] == self.terminal_id:
-            kind, tokens = "text", generated[:-2]  # reasoning incl. <|im_end|>
+            if generated[-3:-1] != [self.protocol.stop_token_id, self.cfg.newline_token_id]:
+                raise RuntimeError("retained reply did not finish its forced suffix")
+            self.pending_header = True
+            kind, tokens = "text", generated[:-2]
         else:
             kind, tokens = "truncated", generated
         meta, n_out = out["meta_info"], 0 if prefill else len(tokens)
-        self.tokens["turn_in"], self.tokens["turn_out"] = len(ids), n_out
-        self.tokens["in"] += len(ids)
+        self.tokens["turn_in"], self.tokens["turn_out"] = prompt_len, n_out
+        self.tokens["in"] += prompt_len
         self.tokens["out"] += n_out
         self.tokens["engine_prompt"] += int(meta.get("prompt_tokens", -1))
         self.tokens["engine_completion"] += int(meta.get("completion_tokens", -1))
-        if kind != "action" and not evict:  # consumed: observation + all generated tokens but the unconsumed last one
-            self.resident_tokens += len(ids) + len(generated) - 1
-            self.next_position = int(positions.max()) + len(generated)
+        if kind != "action" and not evict and generated[:1] != [self.protocol.done_token_id]:
+            # A truncated reply retains its last real token. Only the pending
+            # header belongs to the next prompt and is accounted for there.
+            retained = len(generated) - int(self.pending_header)
+            self.resident_tokens += prompt_len + retained
+            self.next_position = prompt_end + retained
         self.turn += 1
         return kind, tokens, fired
 
@@ -633,11 +704,18 @@ class SglangSession:
         hidden = {p.protocol.think_token_id, p.protocol.stop_token_id, force}  # TRT display-control tokens
         shown = tuple(t for t in ids[1:] if t not in hidden)
         if shown:
-            yield BackendTextDeltaEvent(token_ids=shown, text=p.tokenizer.decode(list(shown), skip_special_tokens=False))
+            yield BackendTextDeltaEvent(
+                token_ids=shown, text=p.tokenizer.decode(list(shown), skip_special_tokens=False)
+            )
 
     async def infer(self, observation):
-        from ora.inference.streaming.backend import (BackendActionResult, BackendDebugEvent, BackendRouteEvent,
-                                                           BackendTaskDoneEvent, Route)  # fmt: skip
+        from ora.inference.streaming.backend import (
+            BackendActionResult,
+            BackendDebugEvent,
+            BackendRouteEvent,
+            BackendTaskDoneEvent,  # fmt: skip
+            Route,
+        )
         from ora.inference.streaming.proprioception import apply_training_state_noise
 
         b, p = self.backend, self.backend.policy
@@ -669,7 +747,7 @@ class SglangSession:
                 yield BackendDebugEvent(fields={
                     "sampling.text_temperature": float(rule[0]), "sampling.text_top_k": int(rule[1]),
                     "sampling.action_temperature": float(rule[2]), "sampling.action_top_k": int(rule[3]),
-                    "sampling.action_temperature_base": float(base_t),  # the observation's value, before the adaptive rule
+                    "sampling.action_temperature_base": float(base_t),  # before adaptation
                     "sampling.adaptive_action_temperature": bool(b.adaptive_action_temperature),
                     "anti_stall.guard_position": None if guard is None else int(guard[0]) + 1,
                     "anti_stall.repeat_attempted": bool(fired), "server.turn": self.turns,
@@ -721,8 +799,7 @@ class SglangSession:
                     len(prepared.prefix), sum(not kept for _, kept in prepared.prefix))  # fmt: skip
         rule, base, fed = self._rule(chat.observation, chat), self.session.next_position, 0
         for segment, kept in prepared.prefix:  # fed in order: a kept one stays resident, the others leave attention
-            await self.session.generate(segment, rule, force=p.protocol.think_token_id if kept else self.session.terminal_id,
-                                        prefill=True, base=base, evict=not kept)  # fmt: skip
+            await self.session.generate(segment, rule, prefill=True, base=base, evict=not kept)  # fmt: skip
             fed += segment.input_ids.numel()
         kind, ids, _ = await self.session.generate(prepared, rule, force=force, chat=True, base=base)
         self.session.tokens["turn_in"] += fed
@@ -733,7 +810,7 @@ class SglangSession:
 
     async def prefill_assistant(self, prefill) -> tuple[int, ...]:
         """Append an externally authored plan (observation + complete assistant reasoning turn) without decoding:
-        one request whose single forced output token is dropped, everything else stays resident."""
+        one prefill-only request retains the complete authored turn."""
         from ora.inference.streaming.proprioception import apply_training_state_noise
 
         b, p = self.backend, self.backend.policy
@@ -746,7 +823,7 @@ class SglangSession:
         turn = replace(prepared, input_ids=torch.cat([prepared.input_ids, torch.tensor(suffix, dtype=torch.long)]),
                        position_ids=torch.cat([prepared.position_ids.reshape(3, -1), tail], 1))  # fmt: skip
         kind, _, _ = await self.session.generate(turn, self._rule(prefill.observation),
-                                                 force=p.protocol.think_token_id, prefill=True)  # fmt: skip
+                                                 prefill=True)  # fmt: skip
         if kind != "text":
             raise RuntimeError(f"assistant prefill ended as {kind}")
         self.turns += 1
@@ -812,8 +889,10 @@ async def warm_up(backend: "SglangBackend", shapes, state_dim: int) -> None:
     from ora.inference.streaming.backend import EpisodeContext, StreamingChat, StreamingObservation
 
     rng = np.random.default_rng(0)
-    session = await backend.open_session(EpisodeContext(session_id="warmup", prompt="pick up the cup", robot_id="warmup",
-                                                        action_space_id=EMBODIMENT))  # fmt: skip
+    context = EpisodeContext(
+        session_id="warmup", prompt="pick up the cup", robot_id="warmup", action_space_id=EMBODIMENT
+    )
+    session = await backend.open_session(context)
     try:
         for seq in range(4):
             obs = StreamingObservation(observation_seq=seq, capture_time_ns=0, deadline_budget_ms=1e3,
@@ -821,7 +900,10 @@ async def warm_up(backend: "SglangBackend", shapes, state_dim: int) -> None:
                                        state=np.zeros(state_dim, np.float32))  # fmt: skip
             async for _ in session.infer(obs):
                 pass
-        for chat in (StreamingChat(text="What do you see?", observation=obs), StreamingChat(text="And then?", observation=obs)):
+        for chat in (
+            StreamingChat(text="What do you see?", observation=obs),
+            StreamingChat(text="And then?", observation=obs),
+        ):
             async for _ in session.infer_chat(chat):
                 pass
     finally:
@@ -829,30 +911,6 @@ async def warm_up(backend: "SglangBackend", shapes, state_dim: int) -> None:
 
 
 DEFAULT_CAMERAS = ("base_0_rgb=540x960", "left_wrist_0_rgb=360x640", "right_wrist_0_rgb=360x640")
-
-
-DFLASH_ROW_HEADROOM = 32  # 2 x speculative_num_draft_tokens (16): DFLASH's over-allocation per request
-
-
-def graph_config(policy: Policy, shapes, max_clients: int, prefill: str) -> dict:
-    """Decode graphs for 1..max_clients running sessions; prefill token buckets for 1..max_clients observations
-    arriving in one scheduler step (asynchronous clients coalesce into whatever batch is waiting)."""
-    from ora.inference.streaming.backend import StreamingObservation
-
-    images = tuple(np.zeros(shape, np.uint8) for shape in shapes)
-    st = policy.norm_stats.state
-    state = np.zeros(len(st["q01"] if "q01" in st else st["mean"]), np.float32)
-    obs = StreamingObservation(observation_seq=0, capture_time_ns=0, deadline_budget_ms=1e3, images=images, state=state)
-    tokens = policy.prepare_gpu(obs, None).input_ids.numel() + 64  # + varying state text and the opening prompt
-    up = lambda n: -(-n // 64) * 64  # noqa: E731
-    cfg = {"decode": {"backend": "full", "bs": list(range(1, max_clients + 1))}}
-    if prefill != "off":
-        buckets = sorted({up(k * tokens) for k in range(1, max_clients + 1)} | {64, 256})
-        cfg["prefill"] = {"backend": prefill, "bs": buckets}
-        if prefill == "full":
-            cfg["prefill"]["full_prefill_max_req"] = max_clients
-    logger.info("cuda graphs: %s (observation ~%d tokens)", cfg, tokens)
-    return cfg
 
 
 def main() -> int:
@@ -863,28 +921,57 @@ def main() -> int:
     ap.add_argument("--max-clients", type=int, default=10, help="concurrent robot sessions (SGLang running requests)")
     ap.add_argument("--max-context-tokens", type=int, default=65536, help="per-session resident context (64k default)")
     ap.add_argument("--max-text-tokens", type=int, default=2048)
-    ap.add_argument("--sampling", default="0.1,10,0.6,25", help="default text_T,text_k,action_T,action_k (route token is greedy)")
+    ap.add_argument("--sampling", default="0.1,10,0.6,25", help="text_T,text_k,action_T,action_k (greedy routing)")
     ap.add_argument("--yam-ports", default="", help="YAM /act ports, one robot each: 8202-8211 or 8202,8203")
     ap.add_argument("--no-ws", action="store_true", help="serve only the YAM /act ports, not the streaming WebSocket")
     ap.add_argument("--backend-socket", default=None, help="Unix socket for omni_yam.front (no bridges spawned)")
     ap.add_argument("--camera", action="append", default=None, help="KEY=HxW, repeated (default robot sizes)")
-    ap.add_argument("--mem-fraction", type=float, default=0.7)
-    ap.add_argument("--prefill-graph", choices=("full", "breakable", "off"), default="full",
-                    help="CUDA-graph the prefill: full = one graph per token bucket (no per-layer Python)")
-    ap.add_argument("--engine-json", default="{}", help='extra SGLang Engine kwargs, e.g. {"disable_overlap_schedule": false}')
-    ap.add_argument("--quantization", default=None, help="SGLang weight quantization, e.g. fp8 (online, from the BF16 checkpoint)")
-    ap.add_argument("--deterministic", action="store_true", help="RL's batch-invariant kernels + per-turn seeds (slower)")
+    ap.add_argument("--mem-fraction", type=float, default=None)
+    ap.add_argument(
+        "--prefill-graph",
+        choices=("breakable", "off"),
+        default=None,
+        help="use breakable CUDA graphs for prefill or turn prefill graphs off",
+    )
+    ap.add_argument("--engine-json", default="{}", help="additional SGLang Engine arguments as JSON")
+    ap.add_argument("--quantization", default=None, help="optional online quantization for BF16 sources")
+    ap.add_argument("--deterministic", action="store_true", help="batch-invariant kernels and per-turn seeds")
     ap.add_argument("--dflash", type=Path, default=None, help="DFlash2 drafter dir (SGLang DFLASH) for reasoning")
-    ap.add_argument("--chunked-prefill", type=int, default=16384, help="RL uses 256 (bitwise determinism); serving wants one chunk per observation")
-    ap.add_argument("--prevent-repeated-action-turns", action=argparse.BooleanOptionalAction, default=True,
-                    help="TRT repeat guard: resample an action token that would repeat the previous turn's prefix")
-    ap.add_argument("--adaptive-action-temperature", action=argparse.BooleanOptionalAction, default=True,
-                    help="TRT rule: +0.1 action temperature after a repeat (max 1.0), -0.1 after a natural turn")
-    ap.add_argument("--force-opening-reasoning", action=argparse.BooleanOptionalAction, default=True,
-                    help="the episode's first turn is a reasoning turn (TRT streaming contract)")
-    ap.add_argument("--max-image-tokens", type=int, default=4096,
-                    help="clients may declare other camera shapes up to this many image tokens (0: exact --camera)")
+    ap.add_argument(
+        "--chunked-prefill", type=int, default=16384, help="maximum tokens per prefill chunk (-1 disables chunking)"
+    )
+    ap.add_argument(
+        "--prevent-repeated-action-turns",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="TRT repeat guard: resample an action token that would repeat the previous turn's prefix",
+    )
+    ap.add_argument(
+        "--adaptive-action-temperature",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="TRT rule: +0.1 action temperature after a repeat (max 1.0), -0.1 after a natural turn",
+    )
+    ap.add_argument(
+        "--force-opening-reasoning",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="the episode's first turn is a reasoning turn (TRT streaming contract)",
+    )
+    ap.add_argument(
+        "--max-image-tokens",
+        type=int,
+        default=4096,
+        help="clients may declare other camera shapes up to this many image tokens (0: exact --camera)",
+    )
+    ap.add_argument("--benchmark-actions", type=Path, help="write the six-client action timing report and exit")
+    ap.add_argument("--probes", type=Path, help="recorded real-preset RGB and state sequences in NPZ format")
     args = ap.parse_args()
+    if bool(args.benchmark_actions) != bool(args.probes):
+        ap.error("use --benchmark-actions and --probes together")
+    if args.benchmark_actions:
+        # KV hit counts miss vision embedding reuse across repeated frames.
+        os.environ["SGLANG_VLM_CACHE_SIZE_MB"] = "0"
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     import faulthandler
     import signal
@@ -892,85 +979,79 @@ def main() -> int:
     faulthandler.register(signal.SIGUSR1, all_threads=True)  # kill -USR1 <pid>: dump every thread's stack
     checkpoint = args.checkpoint.resolve(strict=True)
 
-    from ora.inference.checkpoint import stored_precision
-
-    precision = stored_precision(checkpoint)
-    if precision in ("fp8", "nvfp4"):
-        quantization = {"fp8": "fp8", "nvfp4": "modelopt_fp4"}[precision]
-        if args.quantization and args.quantization != quantization:
-            ap.error(f"{precision} policy requires --quantization {quantization}")
-        args.quantization = quantization
-        mode = "mixed" if precision == "nvfp4" else "fp8"
-        if os.environ.get("PLAYGROUND_PRECISION", mode) != mode:
-            ap.error(f"{precision} policy requires playground precision {mode}")
-        os.environ["PLAYGROUND_PRECISION"] = mode
-        if precision == "nvfp4":
-            os.environ["SGLANG_EXTERNAL_MODEL_PACKAGE"] = "ora_sglang_mixed"
-            os.environ.setdefault("SGLANG_DISABLE_SILU_FP4_QUANT_FUSION", "1")
-            os.environ.setdefault("SGLANG_FLASHINFER_CUTEDSL_NVFP4_W4A16", "0")
-            os.environ.setdefault("SGLANG_FLASHINFER_NVFP4_PER_TOKEN_ACTIVATION", "0")
-
-    from sglang import Engine
-
+    from ora.inference.checkpoint import policy_precision
     from ora.inference.streaming.server import StreamingInferenceServer, StreamingServerCfg
-    from ora.rl.rollout.sglang_serving import _ENGINE_CONTEXT_HEADROOM, SglangServingCfg, validate_serving_runtime
+    from ora.rl.rollout.sglang_serving import (
+        _ENGINE_CONTEXT_HEADROOM,
+        SglangServingCfg,
+        configure_engine_environment,
+        validate_serving_runtime,
+    )
     from ora.rl.rollout.sglang_session import Qwen35SglangSessionCfg
 
     validate_serving_runtime()
-    os.environ.setdefault("PYTHONPATH", "")
-    if "overlay" not in os.environ["PYTHONPATH"]:
-        raise SystemExit("launch through run.sh: the scheduler needs overlay/sitecustomize.py on PYTHONPATH")
+    configure_engine_environment()
+    from sglang import Engine
+
+    precision = policy_precision(checkpoint)
+    requested = os.environ.get("PLAYGROUND_PRECISION")
     policy = Policy(checkpoint, max_input_tokens=args.max_context_tokens)
     session_cfg = Qwen35SglangSessionCfg(
-        protocol=policy.protocol, temperature=1.0, max_text_tokens=args.max_text_tokens,
-        max_context_tokens=args.max_context_tokens, newline_token_id=policy.newline_token_id,
-        image_token_id=policy.image_token_id, hidden_size=policy.hidden_size, capture_visual_features=False,
-    )  # fmt: skip
-    # OMNI_ATTENTION_BACKEND=flashinfer: FlashAttention-3 is built for SM80/SM90, later GPUs (SM100, SM120) can run the
-    # FlashInfer backend instead (scripts/playground.sh PLAYGROUND_ENGINE_PROFILE=fast sets it there)
-    backend = os.environ.get("OMNI_ATTENTION_BACKEND") or "fa3"
-    serving = SglangServingCfg(max_context_tokens=args.max_context_tokens, max_running_requests=args.max_clients,
-                               max_total_tokens=(args.max_context_tokens + _ENGINE_CONTEXT_HEADROOM + (DFLASH_ROW_HEADROOM if args.dflash else 0))
-                               * args.max_clients,
-                               mem_fraction_static=args.mem_fraction, attention_backend=backend)  # fmt: skip
-    settings = serving.engine_settings(checkpoint)
+        protocol=policy.protocol,
+        temperature=1.0,
+        max_text_tokens=args.max_text_tokens,
+        max_context_tokens=args.max_context_tokens,
+        newline_token_id=policy.newline_token_id,
+        image_token_id=policy.image_token_id,
+        hidden_size=policy.hidden_size,
+    )
+    major, minor = torch.cuda.get_device_capability()
+    sm = 10 * major + minor
+    serving = SglangServingCfg(
+        max_context_tokens=args.max_context_tokens,
+        max_running_requests=args.max_clients,
+        max_total_tokens=(args.max_context_tokens + _ENGINE_CONTEXT_HEADROOM) * args.max_clients,
+        mem_fraction_static=args.mem_fraction if args.mem_fraction is not None else (0.85 if sm >= 120 else 0.8),
+        chunked_prefill_size=args.chunked_prefill,
+        deterministic=args.deterministic,
+    )
+    draft = args.dflash.resolve(strict=True) if args.dflash else None
+    settings = serving.engine_settings(checkpoint, sm=sm, precision=requested, drafter=draft)
     shapes = tuple((*map(int, c.split("=")[1].split("x")), 3) for c in (args.camera or DEFAULT_CAMERAS))
-    settings["cuda_graph_config"] = graph_config(policy, shapes, args.max_clients, args.prefill_graph)
-    if args.dflash:
-        if args.prefill_graph == "full":
-            raise SystemExit("--dflash: use --prefill-graph breakable (full was not validated with DFLASH)")
-        settings.update(speculative_algorithm="DFLASH", speculative_draft_model_path=str(args.dflash.resolve(strict=True)),
-                        speculative_num_draft_tokens=16)  # fmt: skip
-        # DFLASH spec-v2 allocates committed + 2 blocks and verifies up to max_ctx + 15: without these rows a session
-        # near its budget writes past its req_to_token row (into a neighbour's first slots, or past the tensor) and the
-        # verify graph reads past its page table (the illegal memory access). Reproduced at 8192 ctx; 0 overruns with it.
-        assert DFLASH_ROW_HEADROOM == 2 * settings["speculative_num_draft_tokens"]
-        settings["context_length"] += DFLASH_ROW_HEADROOM
-        os.environ.setdefault("DFLASH_CHAIN_MODE", "optimistic")  # needs the processor clamp above
-    settings.update(chunked_prefill_size=args.chunked_prefill, enable_deterministic_inference=args.deterministic)
-    settings["mm_feature_transport"] = "cuda_ipc"  # GPU pixels go to the scheduler by CUDA IPC, not pickle
-    # exact (unpadded, same kernels) CUDA graphs of the ViT blocks + merger per camera layout: ~280 launches -> 1
-    settings["one_model_vision_tail_graph"] = os.environ.get("OMNI_VISION_GRAPH", "1" if backend == "fa3" else "0") == "1"
-    # OMNI_VISION_ATTENTION=fa4: the vision encoder's attention. SGLang takes FA3 on SM90 and FA4 on SM100 by itself and
-    # a generic Triton kernel on anything newer, where FA4 runs as well (SM120: 12.7 -> ~2 ms of the encoder per
-    # 3-camera observation; the fast profile sets it)
-    if os.environ.get("OMNI_VISION_ATTENTION"):
-        settings["mm_attention_backend"] = os.environ["OMNI_VISION_ATTENTION"]
-    ej = args.engine_json
-    settings.update(json.loads(open(ej[1:]).read() if ej.startswith("@") else ej))
+    if args.prefill_graph:
+        settings["cuda_graph_backend_prefill"] = "disabled" if args.prefill_graph == "off" else args.prefill_graph
     if args.quantization:
-        settings["quantization"] = args.quantization
-        if args.dflash and os.environ.get("PLAYGROUND_PRECISION") == "fp8":
-            settings["speculative_draft_model_quantization"] = "fp8"
-        if args.quantization == "modelopt_fp4":
-            settings.update(speculative_draft_model_quantization="unquant", fp4_gemm_runner_backend="flashinfer_cutlass")
-    # first tokens of turns the session keeps (read by the scheduler's overlay): reasoning and direct chat replies
-    os.environ["OMNI_KEEP_ROUTES"] = f"{policy.protocol.think_token_id},{policy.reply_start_id}"
-    # every token an action-turn verify row can emit (slots 1.., forced suffix, guard terminal): overlay/action_head.py
-    pr = policy.protocol
-    vocab = {t for slot in pr.action_schedule[1:] for t in slot} | {pr.stop_token_id, policy.newline_token_id,
-                                                                     policy.terminal_id, policy.terminal_b_id}
-    os.environ["OMNI_ACTION_VOCAB"] = ",".join(map(str, sorted(vocab)))
+        if precision in ("fp8", "mixed"):
+            if args.quantization != {"fp8": "fp8", "mixed": "modelopt_fp4"}[precision]:
+                ap.error(f"--quantization conflicts with {precision} checkpoint")
+        else:
+            settings["quantization"] = args.quantization
+    ej = args.engine_json
+    settings.update(json.loads(Path(ej[1:]).read_text() if ej.startswith("@") else ej))
+    logger.info("Native SGLang policy=%s precision=%s drafter=%s SM%d", checkpoint, precision, draft, sm)
+    if args.benchmark_actions:
+        from serving.sglang.scripts.action_latency import measure, prepare_replay
+
+        if sm != 100 or precision != "mixed" or args.max_clients != 6 or args.max_context_tokens != 131072:
+            ap.error("cookbook timing requires B200 NVFP4, --max-clients 6 and --max-context-tokens 131072")
+        # Match the deployment recipe. It sizes the KV pool from free memory.
+        settings["context_length"] = 131072
+        settings["enable_custom_logit_processor"] = True
+        for key in ("max_total_tokens", "max_running_requests", "chunked_prefill_size"):
+            settings.pop(key)
+        vlm_cache_size_mb = int(os.environ["SGLANG_VLM_CACHE_SIZE_MB"])
+        engine = Engine(**settings)
+        try:
+            replay = prepare_replay(policy, args.probes)
+            result = engine.loop.run_until_complete(measure(engine, replay, policy.protocol.action_schedule))
+            result.update(
+                settings=settings, probes=str(args.probes), visual_tokens=950, vlm_cache_size_mb=vlm_cache_size_mb
+            )
+            args.benchmark_actions.write_text(json.dumps(result, indent=2) + "\n")
+            print(json.dumps({k: v for k, v in result.items() if k != "rows"}), flush=True)
+            return int(bool(result["errors"] or result["max_cached_tokens"]))
+        finally:
+            engine.shutdown()
     engine = Engine(**settings)
     cfg = policy.model_cfg
     s = args.sampling.split(",")
@@ -987,7 +1068,7 @@ def main() -> int:
         backend,
         StreamingServerCfg(
             checkpoint_sha256="sglang", config_sha256="sglang", camera_keys=CAMERAS, camera_shapes=shapes,
-            state_dim=len(policy.norm_stats.state["q01"] if "q01" in policy.norm_stats.state else policy.norm_stats.state["mean"]),
+            state_dim=len(policy.norm_stats.state["q01" if "q01" in policy.norm_stats.state else "mean"]),
             action_space_id=EMBODIMENT, action_horizon=cfg.emitted_action_horizon, action_dim=20,
             replan_stride=cfg.trained_replan_stride, action_start_offset_steps=cfg.trained_action_start_offset_steps,
             max_context_tokens=args.max_context_tokens, host=args.host, port=args.port,
@@ -996,11 +1077,15 @@ def main() -> int:
         image_tokens=image_tokens,
     )  # fmt: skip
     server._session_slot = asyncio.BoundedSemaphore(args.max_clients)  # the TRT server admits 1; SGLang has N sessions
-    ports = [p for part in args.yam_ports.split(",") if part
-             for p in (range(int(part.split("-")[0]), int(part.split("-")[1]) + 1) if "-" in part else [int(part)])]
+    ports = [
+        p
+        for part in args.yam_ports.split(",")
+        if part
+        for p in (range(int(part.split("-")[0]), int(part.split("-")[1]) + 1) if "-" in part else [int(part)])
+    ]
     if len(ports) > args.max_clients:
         raise SystemExit(f"{len(ports)} YAM ports > --max-clients {args.max_clients}")
-    loop = asyncio.new_event_loop()
+    loop = engine.loop
     t0 = time.perf_counter()
     loop.run_until_complete(warm_up(backend, shapes, server.config.state_dim))
     print(f"warm-up episode done in {time.perf_counter() - t0:.1f} s", flush=True)
@@ -1031,7 +1116,14 @@ def main() -> int:
                         raise SystemExit("a YAM bridge process exited during startup")
                     time.sleep(0.5)
     if not args.no_ws:
-        logger.info("serving %s on ws://%s:%d with up to %d concurrent sessions", checkpoint, args.host, args.port, args.max_clients)
+        logger.info(
+            "serving %s on ws://%s:%d with up to %d concurrent sessions",
+            checkpoint,
+            args.host,
+            args.port,
+            args.max_clients,
+        )
+
         async def bind():  # bind now, so a taken port fails startup instead of leaving a silently dead task
             return await server.serve().__aenter__()
 

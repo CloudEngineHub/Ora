@@ -4,10 +4,8 @@ from types import SimpleNamespace
 
 import msgspec
 import pytest
-import torch
-from sglang.srt.managers.schedule_batch import Req, ScheduleBatch
-from sglang.srt.sampling.penaltylib.min_new_tokens import BatchedMinNewTokensPenalizer
-from sglang.srt.sampling.penaltylib.orchestrator import BatchedPenalizerOrchestrator
+from sglang.srt.managers.req import Req
+from sglang.srt.sampling.penalties import _stop_token_ids
 from sglang.srt.sampling.sampling_params import SamplingParams
 
 
@@ -65,63 +63,10 @@ def test_explicit_mode_survives_sampling_metadata_roundtrip():
 
 
 @pytest.mark.parametrize("explicit", [False, True])
-def test_positive_minimum_masks_exactly_the_tokens_that_terminate(explicit):
+def test_minimum_length_and_termination_use_the_same_stop_set(explicit):
     req = request(1, explicit=explicit, min_new_tokens=2)
-    batch = ScheduleBatch(reqs=[req], device="cpu")
-    with BatchedPenalizerOrchestrator(
-        vocab_size=16, batch=batch, penalizers={BatchedMinNewTokensPenalizer}
-    ) as penalties:
-        assert penalties.is_required
-        original = torch.arange(16, dtype=torch.float32).unsqueeze(0) / 10
-        expected_stops = {3} if explicit else {3, 4, 5, 6}
-        expected = original.clone()
-        expected[0, sorted(expected_stops)] = -torch.inf
-        for generated in range(3):
-            actual = original.clone()
-            penalties.apply(actual)
-            torch.testing.assert_close(actual, expected if generated < 2 else original)
-            penalties.cumulate_output_tokens(torch.tensor([1]))
-
-        for token in range(16):
-            finished = request(token, explicit=explicit)._check_token_based_finish([token])
-            assert finished == (token in expected_stops)
-    assert not torch.cuda.is_initialized()
-
-
-def test_mixed_stop_modes_keep_independent_masks_and_minimum_lengths():
-    batch = ScheduleBatch(
-        reqs=[
-            request(1, explicit=True, min_new_tokens=1),
-            request(1, explicit=False, min_new_tokens=2),
-        ],
-        device="cpu",
-    )
-    with BatchedPenalizerOrchestrator(
-        vocab_size=16, batch=batch, penalizers={BatchedMinNewTokensPenalizer}
-    ) as penalties:
-        expected = torch.zeros(2, 16)
-        expected[0, 3] = -torch.inf
-        expected[1, [3, 4, 5, 6]] = -torch.inf
-        actual = torch.zeros_like(expected)
-        penalties.apply(actual)
-        torch.testing.assert_close(actual, expected)
-        penalties.cumulate_output_tokens(torch.tensor([1, 1]))
-        actual.zero_()
-        penalties.apply(actual)
-        expected[0].zero_()
-        torch.testing.assert_close(actual, expected)
-    assert not torch.cuda.is_initialized()
-
-
-def test_default_ignore_eos_retains_minimum_length_masking_and_disables_finishing():
-    req = request(4, explicit=False, min_new_tokens=1, ignore_eos=True)
-    batch = ScheduleBatch(reqs=[req], device="cpu")
-    with BatchedPenalizerOrchestrator(
-        vocab_size=16, batch=batch, penalizers={BatchedMinNewTokensPenalizer}
-    ) as penalties:
-        actual = torch.zeros(1, 16)
-        penalties.apply(actual)
-        expected = torch.zeros_like(actual)
-        expected[0, [3, 4, 5, 6]] = -torch.inf
-        torch.testing.assert_close(actual, expected)
-        assert not req._check_token_based_finish([4])
+    stop_ids = set(_stop_token_ids(req, 16))
+    assert stop_ids == ({3} if explicit else {3, 4, 5, 6})
+    for token in range(16):
+        finished = request(token, explicit=explicit)._check_token_based_finish([token])
+        assert finished == (token in stop_ids)

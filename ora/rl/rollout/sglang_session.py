@@ -19,7 +19,6 @@ class Qwen35SglangSessionCfg(BaseModel):
     newline_token_id: int = Field(ge=0)
     image_token_id: int = Field(ge=0)
     hidden_size: int = Field(gt=0)
-    capture_visual_features: bool = True
 
     @model_validator(mode="after")
     def validate_budget(self) -> Qwen35SglangSessionCfg:

@@ -4,7 +4,7 @@ One SGLang engine serves multiple robot sessions on a GPU. Each session has its 
 
 ## Run from source
 
-From the checkout root, install the pinned SGLang environment, streaming patch, policy and drafter, then start the model host. Choose the preset and precision that the stations will use. [Playground quickstart](../../docs/playground-quickstart.md)
+From the checkout root, install the pinned SGLang environment, policy and drafter, then start the model host. Choose the preset and precision that the stations will use. [Playground quickstart](../../docs/playground-quickstart.md)
 
 ```bash
 scripts/playground.sh --setup --preset real --engine sglang --precision fp8 \
@@ -16,8 +16,8 @@ For standalone serving with the optional YAM HTTP ports, run the command below f
 ```bash
 scripts/playground_setup.sh --server-only --sglang --precision fp8
 serving/sglang/run.sh .cache/models/policy-fp8 0 18060 \
-  --quantization fp8 --prefill-graph breakable --max-context-tokens 65536 \
-  --yam-ports 8202-8207 --engine-json '{"enable_mixed_chunk": true}'
+  --dflash .cache/models/dflash2-fp8 --max-context-tokens 65536 \
+  --yam-ports 8202-8207
 ```
 
 Once the server is ready, check the first bridge from a second terminal on the same host.
@@ -26,11 +26,11 @@ Once the server is ready, check the first bridge from a second terminal on the s
 curl --fail http://127.0.0.1:8202/health
 ```
 
-The launcher binds to `127.0.0.1` and uses a file rendezvous for torch.distributed. `--max-clients` sizes the CUDA graphs, prefill buckets and concurrent requests. `--dflash DIR` points the standalone server to a drafter in SGLang format. The playground launcher prepares this serving layout. [Drafter conversion](../../scripts/export/README.md)
+The launcher binds to `127.0.0.1` and uses a file rendezvous for torch.distributed. `--max-clients` caps concurrent requests. `--dflash DIR` points directly to a released DFlash2 checkpoint. Omit it for target-only decoding. Both checkpoints supply their own precision metadata. See the [native environment](../../envs/sglang/README.md) for the upstream pin and CPU tests.
 
 ## Historical H200 measurements
 
-The following p50 latencies include HTTP, image decoding and inverse kinematics at 16k context with an FP8 policy. Five steps at 30 Hz give an action chunk a 166.7 ms budget.
+The following legacy server p50 latencies include HTTP, image decoding and inverse kinematics at 16k context with an FP8 policy. Five steps at 30 Hz give an action chunk a 166.7 ms budget.
 
 | Robots per H200 | Plain decode | DFlash2 |
 |---|---:|---:|
@@ -50,3 +50,20 @@ Start the WebSocket server with `--deterministic`. This client compares each rob
 PYTHONPATH="$PWD:$PWD/serving/sglang" envs/sglang/.venv/bin/python \
   serving/sglang/scripts/isolation_test.py ws://127.0.0.1:18060 --clients 4
 ```
+
+## Six-client B200 action replay
+
+Use a dedicated B200 and an NPZ containing six chronological clips, each with two warm-up frames and 16 measured frames. Store uint8 RGB arrays named `base_0_rgb` (540 × 960), `left_wrist_0_rgb` and `right_wrist_0_rgb` (both 360 × 640) with shape (6, 18, height, width, 3). Include `state` with shape (6, 18, 20). Prepare the JPEG quality 85 round trip before packing the arrays.
+
+```bash
+serving/sglang/run.sh .cache/models/policy-nvfp4 0 18400 --max-clients 6 --max-context-tokens 131072 \
+  --probes "$PROBES" --benchmark-actions "$RESULTS/plain.json"
+serving/sglang/run.sh .cache/models/policy-nvfp4 0 18400 --max-clients 6 --max-context-tokens 131072 \
+  --probes "$PROBES" --benchmark-actions "$RESULTS/dflash.json" --dflash .cache/models/dflash2-nvfp4
+```
+
+The [upstream cookbook](https://github.com/sgl-project/sglang/blob/acdd459769ff56efdf663836657d6b1c4ed5b80d/docs/cookbook/autoregressive/Amazon/Ora.mdx) uses five generated tokens, eviction to zero and no delay between steps. A five-token limit still permits reasoning replies. This replay uses SGLang's logit processor to restrict greedy decoding to the checkpoint's FSQ vocabulary on every step, including warmup. The cookbook does not specify its routing method. Simulation keeps normal reasoning and action routing.
+
+Timing includes the action mask and engine response delivery. It excludes image preparation, networking and FSQ decoding. Check the recorded prompt lengths, action token range (exclusive upper bound) and observation provenance when comparing measurements.
+
+Replay forces `SGLANG_VLM_CACHE_SIZE_MB=0` before SGLang starts so repeated frames still require vision encoding. The report records this capacity as `vlm_cache_size_mb`. A non-action response or nonzero KV cache hit count (`max_cached_tokens`) fails the run, including during warmup.

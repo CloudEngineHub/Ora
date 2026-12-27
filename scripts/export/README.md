@@ -1,6 +1,6 @@
 # Prepare and serve the released models
 
-`scripts/playground_setup.sh` installs the policy and DFlash2 drafter for the selected precision in `.cache/models`. SGLang caches a converted copy of the drafter on first launch. TensorRT reads the released drafter directly.
+`scripts/playground_setup.sh` installs the policy and DFlash2 drafter for the selected precision in `.cache/models`. SGLang and TensorRT read the released drafter directly.
 
 ```bash
 scripts/playground_setup.sh --models-only --precision bf16   # policy and dflash2

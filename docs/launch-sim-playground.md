@@ -51,23 +51,17 @@ sees a waiting page and uses no simulator or model time. Visits have no time lim
 | `PLAYGROUND_MAX_PER_IP=4` | Stations one address may hold at once. |
 | `PLAYGROUND_LOCK_SETUP=1` | Cameras, preset and sim clock are fixed (read-only in the UI). |
 | `PLAYGROUND_USAGE_FILE=/path/to/your/usage.json` | The web server keeps visitor, session and token totals there, with an hourly record beside it. Not shown to visitors. |
-| `PLAYGROUND_ENGINE_PROFILE=fast` | Blackwell GPUs only: FlashInfer attention, FlashAttention-4 in the vision encoder, CUDA graphs and the drafter shortcuts. Unset (`reference`), the engines keep the eager reference settings. |
 
-For a low model time under load keep about four stations per model GPU. On four RTX PRO 6000 Blackwell GPUs with
-the NVFP4 policy and drafter, this serves 16 visitors at about 170 ms per action chunk (125 ms for one).
-The setup step installs the mixed-precision pair on first use.
+This example serves four stations per RTX PRO 6000 Blackwell GPU. The setup step installs the mixed-precision pair on first use.
 
 ```bash
 scripts/playground.sh --stop
 PLAYGROUND_PLAY_SECONDS=300 PLAYGROUND_MAX_PER_IP=4 PLAYGROUND_LOCK_SETUP=1 \
-PLAYGROUND_ENGINE_PROFILE=fast PLAYGROUND_ENGINE_JSON='"prefill_decode_interval": 5' \
 scripts/playground.sh --setup --precision mixed --gpus 0,1,2,3 --stations 16 --station-gpus 0,1,2,3 \
   --max-clients 16 --sim-clock lockstep
 ```
 
-`PLAYGROUND_ENGINE_JSON` adds SGLang engine settings and `PLAYGROUND_ENGINE_ENV` engine environment variables; both
-win over the profile. With the NVFP4 drafter the fast profile leaves the drafter's tail and append CUDA graphs off,
-because they fault under concurrent load.
+The native engine selects the attention and vision backends for the GPU. Use `PLAYGROUND_ENGINE_JSON` for extra engine settings and `PLAYGROUND_ENGINE_ENV` for environment overrides.
 
 ## 5. Stop
 

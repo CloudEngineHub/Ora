@@ -137,6 +137,13 @@ class AttentionEvictionTest(unittest.TestCase):
                 self.assertEqual(state.physical_tokens, 0)
                 self.assertEqual(state.input_ids, ())
 
+    def test_generation_can_evict_pending_action_token(self):
+        state = AttentionEvictionState()
+        action = state.prepare([1], positions(0, 1), evict_to=0, prefill_only=False)
+        self.assertEqual(state.finish(action, input_ids=[1], output_ids=[2, 3], consumed_len=2), (0, True))
+        self.assertEqual(state.input_ids, ())
+        self.assertEqual(state.physical_tokens, 2)
+
     def test_validation_does_not_poison_a_session(self):
         invalid = [
             ([1], None, None, True),
@@ -144,7 +151,6 @@ class AttentionEvictionTest(unittest.TestCase):
             ([1], [[], [], []], None, True),
             ([1], [[-1], [0], [0]], None, True),
             ([1], [[True], [0], [0]], None, True),
-            ([1], positions(0, 1), 0, False),
             ([1], positions(0, 1), 2, True),
             ([1], positions(0, 1), True, True),
             ([], [[], [], []], 0, True),

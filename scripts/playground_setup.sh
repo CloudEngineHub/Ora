@@ -3,7 +3,7 @@
 # skipped, and the independent steps run in parallel (each logs to $AGENT_UI_LOGS/setup-<step>.log):
 #   models   the selected Amazon-FAR Ora policy and optional DFlash2 drafter
 #            from Hugging Face, or models supplied via a local directory or S3 prefix
-#   sglang   the frozen envs/sglang lockfile, playground dependencies and verified streaming patch
+#   sglang   the frozen envs/sglang lockfile, playground dependencies and native Ora support
 #   ora  the abc-rigor submodule, then `uv sync` envs/abc-sim (MuJoCo, abc_sim, mink, viser)
 #   assets   the sim scene meshes every task loads (abc-rigor prepare.py, one package per process, in parallel), from
 #            SIM_ASSETS_URI (playground.env: a directory or an s3:// prefix of the package tarballs) or else the
@@ -205,8 +205,7 @@ sglang() {
   ((LMMS)) && args=(--inexact)
   uv_env envs/sglang "import sglang, torch; print('sglang', sglang.__version__, 'torch', torch.__version__)" "${args[@]}"
   local python=$OM/envs/sglang/.venv/bin/python
-  "$python" "$OM/envs/sglang/apply_patch.py"
-  PYTHONPATH="$OM" "$python" -c 'from ora.rl.rollout.sglang_serving import validate_serving_runtime; validate_serving_runtime(audit_files=True)'
+  PYTHONPATH="$OM" "$python" -c 'from ora.rl.rollout.sglang_serving import validate_serving_runtime; validate_serving_runtime()'
   if ((!LMMS)); then PYTHONPATH="$OM:$OM/serving/sglang" "$python" -c 'import omni_yam.front'; fi
 }
 trtllm() {  # the venv's own OpenMPI (the openmpi wheel, in .venv/lib) serves tensorrt_llm's libmpi.so.40

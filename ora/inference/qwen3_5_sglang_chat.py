@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -13,15 +12,21 @@ from pathlib import Path
 
 import torch
 
-from ora.inference.checkpoint import policy_precision
 from ora.inference.qwen3_5_trt_chat import _load_chat_cfg
 from ora.inference.qwen3_5_video_chat import StableTextDecoder
 from ora.models.qwen3_vl.vision_utils import normalize_uint8_pixels
-from ora.rl.rollout.sglang_serving import _ENGINE_CONTEXT_HEADROOM, SglangServingCfg, validate_serving_runtime
+from ora.rl.rollout.sglang_serving import (
+    _ENGINE_CONTEXT_HEADROOM,
+    SglangServingCfg,
+    configure_engine_environment,
+    validate_serving_runtime,
+)
 
 
 class OraTextLogitProcessor:
     """Restrict the next token to the checkpoint's text vocabulary on every decode step."""
+
+    supports_uncommitted_output_ids = True
 
     def __call__(self, logits, custom_param_list):
         for row, params in enumerate(custom_param_list):
@@ -58,7 +63,7 @@ def _image_request(prepared: dict, adapter, *, device="cuda") -> dict:
 
 
 class SglangImageChat:
-    """Serve canonical Ora chat prefixes through patched SGLang on a single GPU."""
+    """Serve canonical Ora chat prefixes through native SGLang on a single GPU."""
 
     def __init__(
         self,
@@ -83,27 +88,11 @@ class SglangImageChat:
             chunked_prefill_size=max_context_tokens,
             random_seed=seed if seed is not None else 970,
         )
-        settings = serving.engine_settings(checkpoint)
-        precision = precision or policy_precision(checkpoint)
-        if precision == "fp8":
-            os.environ["SGLANG_EXTERNAL_MODEL_PACKAGE"] = "ora.inference.sglang_fp8"
-            settings["quantization"] = "fp8"
-        elif precision == "mixed":
-            os.environ["SGLANG_EXTERNAL_MODEL_PACKAGE"] = "serving.sglang.overlay.ora_sglang_mixed"
-            os.environ.setdefault("SGLANG_DISABLE_SILU_FP4_QUANT_FUSION", "1")
-            os.environ.setdefault("SGLANG_FLASHINFER_CUTEDSL_NVFP4_W4A16", "0")
-            os.environ.setdefault("SGLANG_FLASHINFER_NVFP4_PER_TOKEN_ACTIVATION", "0")
-            settings.update(quantization="modelopt_fp4", fp4_gemm_runner_backend="flashinfer_cutlass")
-        settings.update(
-            host="127.0.0.1",
-            dtype="auto",
-            enable_deterministic_inference=False,
-            mm_feature_transport="cuda_ipc",
-            incremental_streaming_output=True,
-            enable_metrics=True,
-        )
-        if torch.cuda.get_device_capability()[0] >= 10:
-            settings["attention_backend"] = "flashinfer"
+        # Variable image layouts would each retain their own ViT graph buffers.
+        configure_engine_environment(vit_cuda_graph_default=False)
+        major, minor = torch.cuda.get_device_capability()
+        settings = serving.engine_settings(checkpoint, sm=10 * major + minor, precision=precision)
+        settings.update(incremental_streaming_output=True, enable_metrics=True)
         from sglang import Engine
 
         cfg = _load_chat_cfg(checkpoint).model_copy(update={"max_token_len": max_input_tokens})
@@ -142,12 +131,14 @@ class SglangImageChat:
         session_id = uuid.uuid4().hex
         request_id = f"{session_id}:0"
         manager = self.engine.tokenizer_manager
-        await manager.open_session(
+        opened = await manager.open_session(
             OpenSessionReqInput(
                 session_id=session_id, capacity_of_str_len=1 << 30, streaming=True, attention_eviction=True
             ),
             None,
         )
+        if opened != session_id:
+            raise RuntimeError("SGLang rejected the image chat session")
         try:
             response = await self.engine.async_generate(
                 rid=request_id,
@@ -157,7 +148,6 @@ class SglangImageChat:
                 session_params={
                     "id": session_id,
                     "mrope_positions": request["mrope_positions"],
-                    "capture_visual_features": False,
                 },
                 sampling_params={
                     "max_new_tokens": max_new_tokens,

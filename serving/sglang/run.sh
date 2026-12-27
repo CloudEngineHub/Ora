@@ -12,9 +12,17 @@ enable_loopback
 # One process, one GPU: rendezvous through a local file so torch.distributed opens no TCP listener.
 INIT=${TMPDIR:-/tmp}/omni-sglang-dist-$PORT; rm -f "$INIT"
 cd "$R"
-CU=${CUDA_HOME:-$([ -x /usr/local/cuda-13.0/bin/nvcc ] && echo /usr/local/cuda-13.0 || echo /usr/local/cuda)}
-exec env -u VIRTUAL_ENV CUDA_HOME=$CU PATH=$CU/bin:${SGLANG_VENV_BIN:-$(dirname "$PY")}:$PATH SGLANG_DISTRIBUTED_INIT_METHOD_OVERRIDE=file://$INIT SGLANG_HOST_IP=127.0.0.1 HOST_IP=127.0.0.1 \
+if [[ -z ${CUDA_HOME:-} ]]; then
+  unset CUDA_HOME
+  for toolkit in /usr/local/cuda-13.4 /usr/local/cuda-13.0 /usr/local/cuda; do
+    if [[ -f $toolkit/bin/nvcc && -x $toolkit/bin/nvcc ]]; then
+      export CUDA_HOME=$toolkit
+      break
+    fi
+  done
+fi
+exec env -u VIRTUAL_ENV PATH="${CUDA_HOME:+$CUDA_HOME/bin:}${SGLANG_VENV_BIN:-$(dirname "$PY")}:$PATH" SGLANG_DISTRIBUTED_INIT_METHOD_OVERRIDE=file://$INIT SGLANG_HOST_IP=127.0.0.1 HOST_IP=127.0.0.1 \
   MASTER_ADDR=127.0.0.1 GLOO_SOCKET_IFNAME=lo NCCL_SOCKET_IFNAME=lo TP_SOCKET_IFNAME=lo CUDA_VISIBLE_DEVICES=$GPU \
   ${HF_HOME:+HF_HOME=$HF_HOME} TORCHINDUCTOR_COMPILE_THREADS=${TORCHINDUCTOR_COMPILE_THREADS:-1} \
-  PYTHONPATH="$HERE/overlay:$HERE:$R:${YAM_DEPS:-$HERE/deps}" \
+  PYTHONPATH="$HERE:$R:${YAM_DEPS:-$HERE/deps}" \
   "$PY" "$HERE/serve.py" --checkpoint "$CKPT" --host 127.0.0.1 --port "$PORT" "$@"

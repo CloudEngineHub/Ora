@@ -109,6 +109,8 @@ class Qwen35ProtocolLogitProcessor:
     be recorded as context, excluded from policy decisions and virtual timing.
     """
 
+    supports_uncommitted_output_ids = False
+
     def __init__(self) -> None:
         self._protocols: dict[str, Qwen35SglangProtocolCfg] = {}
         self._masks: dict[tuple[str, str, torch.device, int], torch.Tensor] = {}
