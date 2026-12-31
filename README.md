@@ -8,6 +8,18 @@ Ora is a 9B-parameter Realtime Omni Action Model (ROMA) that interleaves grounde
 
 ![Two robot arms face three numbered wooden cubes on a table outside the university library.](docs/media/figure-1-top-left-three-cubes.jpg)
 
+## Independent community highlights
+
+| [Ora voice control with LiveKit][livekit] | [How Ora thinks while it moves (video explainer)][explainer] | [Zero-shot grasping on a Unitree G1][g1] |
+| --- | --- | --- |
+| [![Watch the LiveKit voice-control demo](https://pbs.twimg.com/amplify_video_thumb/2133338629128994816/img/CwDSJXtSNrUxBKJL.jpg)][livekit] | [![Watch the Ora explainer](https://i.ytimg.com/vi/sgh0_q-xCoQ/maxresdefault.jpg)][explainer] | [![Watch the Unitree G1 grasping demo](https://pbs.twimg.com/amplify_video_thumb/2135809064651157504/img/XUvxo-MboKgSuco6.jpg)][g1] |
+
+[Ora integrations and community projects](https://github.com/amazon-far/Ora/wiki/Ora-integrations-and-community-projects)
+
+[livekit]: https://x.com/chenosaurus/status/2133344250658267443
+[explainer]: https://youtu.be/sgh0_q-xCoQ
+[g1]: https://x.com/eminmeydanoglu/status/2135809123254145147
+
 ## Checkpoints
 
 The policy produces the actions sent to the robot. For speculative decoding, a DFlash2 drafter proposes blocks of tokens that the policy verifies.
